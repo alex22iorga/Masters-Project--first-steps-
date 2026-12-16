@@ -1,0 +1,29 @@
+This folder continues Task 2.4 with the cross-polarized (vector) CDA: each pillar's dipole
+is now (p_x, p_y) instead of a single p, so the reference field includes the part radiated
+by p_y. It also holds the first GNN runs that save the trained model, and two scripts that
+reuse those saved models.
+
+Folders:
+- "CDA_v2": CDA_physics_v2.py and CDA_field_v2.py, the cross-polarized versions of Task
+  2.4's CDA_physics.py and CDA_field.py.
+- "Outputs_GNN_v8" to "Outputs_GNN_v12": GNN scripts and their outputs, all using the CDA
+  field as the reference. Each folder has a Difference_*.txt against the script it was
+  built from.
+    - v8: Task 2.4's v7 moved to the cross-polarized CDA (reference field and local-field
+      feature). v7 was never run, so this is also the first run with its training
+      changes. Run at 8192 with both the absorption and local-field features on.
+    - v9: adds three whole-sample features (mean and spread of the diameters, mean |t|)
+      straight into the head, and resets the LR on every new best. The absorption and
+      local-field features are off from here on. Run at 8192.
+    - v10: loss weighted by field error instead of equally per PCA mode, constant LR,
+      stronger weight decay. Saves the trained model to gnn_model/ and adds a full-field
+      validation score. Run at 8192.
+    - v11: uses the first N samples in Sobol draw order instead of an arbitrary N, and
+      raises weight decay again. Runs at 4096 and 8192.
+    - v12: the edge geometry now wraps around the periodic 3x3 cell, as the augmentation
+      already did. Runs at 2048, 4096 and 8192.
+- "Average of Error": checks whether averaging the validation predictions of several saved
+  runs beats each run alone. No retraining.
+- "Inverse Design": checks whether the 8192 v12 surrogate, given only a validation design's
+  Tidy3D field, can pick out that design's 9 diameters from all 8192 dataset designs. Its
+  outputs are in Outputs_GNN_v12/8192_Outputs_Compare_v12_GNN/inverse_design/.

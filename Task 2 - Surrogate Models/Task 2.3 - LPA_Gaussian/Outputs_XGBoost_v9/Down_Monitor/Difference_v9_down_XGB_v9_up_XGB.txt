@@ -1,0 +1,11 @@
+This code is based on compare_v9_up_XGBoost.py! 
+
+This code is used to directly compare the performance of the up and down monitors.
+While the ideal ceiling looks better for the down monitor, the fact that it requires
+13 PCA components instead of 9 (in the up case), makes it actually perform worse when
+going through a real ML model. The analysis was done on 512 samples. 
+
+The only differences between this and compare_v9_up_XGBoost.py are:
+- all the up monitor details were replaced with down monitor
+- n_jobs is kept at -1 instead of 6 as we are only using 512 samples. 
+- the checking mechanism is not included as we are only using 512 samples. 

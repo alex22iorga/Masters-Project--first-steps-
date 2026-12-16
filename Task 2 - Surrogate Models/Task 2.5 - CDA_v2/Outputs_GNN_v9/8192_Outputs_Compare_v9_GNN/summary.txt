@@ -1,0 +1,106 @@
+Split: 6554 train / 1638 val
+alpha_up = -5.021-4.317j
+Cropped grids: up 67x67, samples = 8192
+
+=== LINEARITY CHECK: u-features -> CDA field (informative, not pass/fail) ===
+CDA-field PCA components (99.5% of variance): 9
+u-feature dim: 36 (Re/Im t x9, Re/Im r x9)
+Linear-fit val error (u -> CDA field): 96.305%
+PCA truncation floor (true coeffs): 0.010%
+EXPECTED for a coupled solve (96.30% vs floor 0.01%): CDA's field is not linear in isolated-pillar u-features, unlike LPA's -- this measures how much inter-pillar coupling u-features alone miss, it is NOT a pipeline-bug signal the way it was for LPA.
+
+=== AUGMENTATION CONSISTENCY CHECK ===
+  op 'e_t01': mean rel error = 96.01% (baseline 96.30%)
+  op 'e_t02': mean rel error = 94.89% (baseline 96.30%)
+  op 'e_t10': mean rel error = 96.28% (baseline 96.30%)
+  op 'e_t11': mean rel error = 95.89% (baseline 96.30%)
+  op 'e_t12': mean rel error = 95.56% (baseline 96.30%)
+  op 'e_t20': mean rel error = 95.91% (baseline 96.30%)
+  op 'e_t21': mean rel error = 96.00% (baseline 96.30%)
+  op 'e_t22': mean rel error = 96.17% (baseline 96.30%)
+  op 'mx_t00': mean rel error = 95.53% (baseline 96.30%)
+  op 'mx_t01': mean rel error = 95.32% (baseline 96.30%)
+  op 'mx_t02': mean rel error = 95.86% (baseline 96.30%)
+  op 'mx_t10': mean rel error = 96.15% (baseline 96.30%)
+  op 'mx_t11': mean rel error = 96.07% (baseline 96.30%)
+  op 'mx_t12': mean rel error = 96.47% (baseline 96.30%)
+  op 'mx_t20': mean rel error = 95.17% (baseline 96.30%)
+  op 'mx_t21': mean rel error = 95.98% (baseline 96.30%)
+  op 'mx_t22': mean rel error = 96.86% (baseline 96.30%)
+  op 'my_t00': mean rel error = 95.76% (baseline 96.30%)
+  op 'my_t01': mean rel error = 95.91% (baseline 96.30%)
+  op 'my_t02': mean rel error = 95.06% (baseline 96.30%)
+  op 'my_t10': mean rel error = 96.25% (baseline 96.30%)
+  op 'my_t11': mean rel error = 96.05% (baseline 96.30%)
+  op 'my_t12': mean rel error = 95.95% (baseline 96.30%)
+  op 'my_t20': mean rel error = 95.73% (baseline 96.30%)
+  op 'my_t21': mean rel error = 95.79% (baseline 96.30%)
+  op 'my_t22': mean rel error = 95.64% (baseline 96.30%)
+  op 'c2_t00': mean rel error = 95.82% (baseline 96.30%)
+  op 'c2_t01': mean rel error = 94.95% (baseline 96.30%)
+  op 'c2_t02': mean rel error = 96.15% (baseline 96.30%)
+  op 'c2_t10': mean rel error = 95.09% (baseline 96.30%)
+  op 'c2_t11': mean rel error = 96.12% (baseline 96.30%)
+  op 'c2_t12': mean rel error = 97.06% (baseline 96.30%)
+  op 'c2_t20': mean rel error = 95.74% (baseline 96.30%)
+  op 'c2_t21': mean rel error = 95.90% (baseline 96.30%)
+  op 'c2_t22': mean rel error = 96.40% (baseline 96.30%)
+Augmentation check passed (errors within 5pp of the 96.30% linearity floor).
+
+=== GNN INNER SPLIT ===
+Inner train / dev (drawn from the 6554-sample training set; val_idx untouched): 5617 / 937
+
+=== RESIDUAL PCA ===
+Residual PCA components (99.5%): 9
+Known-coefficient ceiling (best any surrogate can do): 0.83%
+Pillar-position ground-truth check passed (TRANSPOSED = True, max error 0 nm)
+
+=== GNN GRAPH STRUCTURE ===
+9 nodes, 72 directed edges (all pairs, incl. diagonals), 3 static edge features
+Inner-train augmented: 5617 -> 202212 samples (x36)
+Residual-PCA target dim: 9 complex modes (18 real outputs)
+[  792.1s]   epoch 1/900: train loss 0.2501, inner-train field err 31.94%, inner-dev field err 32.06% (best 32.06% @ epoch 1), lr 1.00e-03
+[ 1132.4s]   epoch 10/900: train loss 0.0807, inner-train field err 18.70%, inner-dev field err 19.09% (best 19.09% @ epoch 10), lr 1.00e-03
+[ 1509.9s]   epoch 20/900: train loss 0.0606, inner-train field err 15.99%, inner-dev field err 16.56% (best 16.56% @ epoch 20), lr 1.00e-03
+[ 1888.7s]   epoch 30/900: train loss 0.0499, inner-train field err 14.36%, inner-dev field err 15.19% (best 15.19% @ epoch 30), lr 1.00e-03
+[ 2267.6s]   epoch 40/900: train loss 0.0407, inner-train field err 13.26%, inner-dev field err 14.31% (best 14.31% @ epoch 40), lr 1.00e-03
+[ 2645.3s]   epoch 50/900: train loss 0.0331, inner-train field err 12.48%, inner-dev field err 13.95% (best 13.78% @ epoch 47), lr 1.00e-03
+[ 3021.9s]   epoch 60/900: train loss 0.0287, inner-train field err 11.90%, inner-dev field err 13.68% (best 13.53% @ epoch 57), lr 1.00e-03
+[ 3400.1s]   epoch 70/900: train loss 0.0256, inner-train field err 11.46%, inner-dev field err 13.54% (best 13.48% @ epoch 68), lr 1.00e-03
+[ 3777.7s]   epoch 80/900: train loss 0.0228, inner-train field err 10.98%, inner-dev field err 13.30% (best 13.24% @ epoch 79), lr 1.00e-03
+[ 4150.1s]   epoch 90/900: train loss 0.0192, inner-train field err 10.53%, inner-dev field err 13.31% (best 13.10% @ epoch 88), lr 1.00e-03
+[ 4528.0s]   epoch 100/900: train loss 0.0137, inner-train field err 9.61%, inner-dev field err 13.13% (best 13.05% @ epoch 91), lr 1.00e-03
+[ 4904.0s]   epoch 110/900: train loss 0.0110, inner-train field err 9.09%, inner-dev field err 13.16% (best 13.05% @ epoch 91), lr 1.00e-03
+[ 5284.1s]   epoch 120/900: train loss 0.0096, inner-train field err 8.84%, inner-dev field err 13.30% (best 13.05% @ epoch 91), lr 1.00e-03
+[ 5321.4s]   no improvement for 30 epochs -- LR -> 5.00e-04
+[ 5663.4s]   epoch 130/900: train loss 0.0075, inner-train field err 8.30%, inner-dev field err 13.23% (best 13.05% @ epoch 91), lr 5.00e-04
+[ 6040.5s]   epoch 140/900: train loss 0.0071, inner-train field err 8.23%, inner-dev field err 13.33% (best 13.05% @ epoch 91), lr 5.00e-04
+[ 6423.1s]   epoch 150/900: train loss 0.0067, inner-train field err 8.08%, inner-dev field err 13.31% (best 13.05% @ epoch 91), lr 5.00e-04
+[ 6460.2s]   no improvement for 60 epochs -- LR -> 2.50e-04
+[ 6800.2s]   epoch 160/900: train loss 0.0059, inner-train field err 7.89%, inner-dev field err 13.41% (best 13.05% @ epoch 91), lr 2.50e-04
+[ 7177.6s]   epoch 170/900: train loss 0.0058, inner-train field err 7.82%, inner-dev field err 13.44% (best 13.05% @ epoch 91), lr 2.50e-04
+[ 7556.2s]   epoch 180/900: train loss 0.0057, inner-train field err 7.79%, inner-dev field err 13.46% (best 13.05% @ epoch 91), lr 2.50e-04
+[ 7593.5s]   no improvement for 90 epochs -- LR -> 1.25e-04
+[ 7932.7s]   epoch 190/900: train loss 0.0053, inner-train field err 7.69%, inner-dev field err 13.53% (best 13.05% @ epoch 91), lr 1.25e-04
+[ 8310.5s]   epoch 200/900: train loss 0.0052, inner-train field err 7.63%, inner-dev field err 13.54% (best 13.05% @ epoch 91), lr 1.25e-04
+[ 8688.3s]   epoch 210/900: train loss 0.0052, inner-train field err 7.65%, inner-dev field err 13.61% (best 13.05% @ epoch 91), lr 1.25e-04
+[ 8729.6s]   no improvement for 120 epochs -- LR -> 6.25e-05
+[ 9073.5s]   epoch 220/900: train loss 0.0050, inner-train field err 7.54%, inner-dev field err 13.58% (best 13.05% @ epoch 91), lr 6.25e-05
+[ 9451.5s]   epoch 230/900: train loss 0.0049, inner-train field err 7.54%, inner-dev field err 13.62% (best 13.05% @ epoch 91), lr 6.25e-05
+[ 9827.2s]   epoch 240/900: train loss 0.0049, inner-train field err 7.52%, inner-dev field err 13.61% (best 13.05% @ epoch 91), lr 6.25e-05
+[ 9864.3s]   no improvement for 150 epochs -- LR -> 3.13e-05
+[ 9864.3s]   early stop at epoch 241 (no improvement for 150 epochs)
+
+=== GNN TRAINING ===
+123218 parameters. Best inner-dev field error: 13.05% (epoch 91), inner-train field err at that epoch: 10.30%
+
+=== VALIDATION RESULTS (field-level error, v1 metric, up monitor only) ===
+                  Model | mean err % |  median %
+------------------------------------------------
+ GNN (all-pairs, joint) |     13.66% |    12.72%
+           Predict mean |    100.00% |   100.00%
+------------------------------------------------
+       Ceiling (true C) |      0.83% |     0.74%
+(100% == predicting the training mean; compare against grouped_comparison_XGBoost.py / grouped_comparison_RBF.py's tables)
+(down monitor dropped entirely -- up monitor only, see section 1)
+(model selection here is a single grouped train/inner-dev split, not full k-fold CV -- see section 7b -- since retraining a neural net per CV fold is far more expensive than for trees/kernel ridge; val_idx itself was never touched during training or early stopping)

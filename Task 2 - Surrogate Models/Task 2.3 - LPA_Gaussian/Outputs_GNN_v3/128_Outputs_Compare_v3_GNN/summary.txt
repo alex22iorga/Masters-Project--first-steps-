@@ -1,0 +1,74 @@
+alpha_up = -19.93-19.73j
+Cropped grids: up 67x67, samples = 128
+Split: 102 train / 26 val
+
+=== NULL TEST: u-features -> LPA field (must be ~0%) ===
+LPA PCA components (99.5% of variance): 5
+u-feature dim: 36 (Re/Im t x9, Re/Im r x9)
+Null-test val error (linear, u -> LPA field): 0.000%
+PCA truncation floor (true coeffs): 0.000%
+NULL TEST PASSED: pipeline is consistent; LPA is linear in u-features as expected.
+
+=== AUGMENTATION CONSISTENCY CHECK ===
+  op 'e_t01': mean rel error = 0.99%
+  op 'e_t02': mean rel error = 1.27%
+  op 'e_t10': mean rel error = 0.52%
+  op 'e_t11': mean rel error = 1.19%
+  op 'e_t12': mean rel error = 1.43%
+  op 'e_t20': mean rel error = 0.69%
+  op 'e_t21': mean rel error = 1.30%
+  op 'e_t22': mean rel error = 1.53%
+  op 'mx_t00': mean rel error = 0.00%
+  op 'mx_t01': mean rel error = 0.96%
+  op 'mx_t02': mean rel error = 1.28%
+  op 'mx_t10': mean rel error = 0.52%
+  op 'mx_t11': mean rel error = 1.15%
+  op 'mx_t12': mean rel error = 1.45%
+  op 'mx_t20': mean rel error = 0.68%
+  op 'mx_t21': mean rel error = 1.26%
+  op 'mx_t22': mean rel error = 1.54%
+  op 'my_t00': mean rel error = 0.00%
+  op 'my_t01': mean rel error = 0.99%
+  op 'my_t02': mean rel error = 1.26%
+  op 'my_t10': mean rel error = 0.53%
+  op 'my_t11': mean rel error = 1.19%
+  op 'my_t12': mean rel error = 1.43%
+  op 'my_t20': mean rel error = 0.69%
+  op 'my_t21': mean rel error = 1.29%
+  op 'my_t22': mean rel error = 1.52%
+  op 'c2_t00': mean rel error = 0.00%
+  op 'c2_t01': mean rel error = 0.96%
+  op 'c2_t02': mean rel error = 1.28%
+  op 'c2_t10': mean rel error = 0.52%
+  op 'c2_t11': mean rel error = 1.17%
+  op 'c2_t12': mean rel error = 1.47%
+  op 'c2_t20': mean rel error = 0.68%
+  op 'c2_t21': mean rel error = 1.27%
+  op 'c2_t22': mean rel error = 1.56%
+Augmentation check passed.
+
+=== RESIDUAL PCA ===
+Residual PCA components (99.5%): 9
+Known-coefficient ceiling (best any surrogate can do): 1.62%
+
+=== GNN GRAPH STRUCTURE ===
+9 nodes, 72 directed edges (all pairs, incl. diagonals), 3 static edge features
+
+=== GNN INNER SPLIT ===
+Inner train / dev (drawn from the 102-sample training set; val_idx untouched): 87 / 15
+Inner-train augmented: 87 -> 3132 samples (x36)
+Residual-PCA target dim: 9 complex modes (18 real outputs)
+
+=== GNN TRAINING ===
+44754 parameters. Best inner-dev field error: 51.75% (epoch 27)
+
+=== VALIDATION RESULTS (field-level error, v1 metric, up monitor only) ===
+                  Model | mean err % |  median %
+------------------------------------------------
+ GNN (all-pairs, joint) |     64.45% |    61.35%
+           Predict mean |    100.00% |   100.00%
+------------------------------------------------
+       Ceiling (true C) |      1.62% |     1.31%
+(100% == predicting the training mean; compare against grouped_comparison_XGBoost.py / grouped_comparison_RBF.py's tables)
+(down monitor dropped entirely -- up monitor only, see section 1)
+(model selection here is a single grouped train/inner-dev split, not full k-fold CV -- see section 10 -- since retraining a neural net per CV fold is far more expensive than for trees/kernel ridge; val_idx itself was never touched during training or early stopping)

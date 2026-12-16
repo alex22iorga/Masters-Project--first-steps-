@@ -1,0 +1,10 @@
+This was the initial document with the steps that led to the 3x3 Structure with random pillars. 
+
+In the end, we used 250 samples following Latin Hypercube Sampling. 
+
+We found that:
+- With 21 pricipal components we can explain over 99.5% of the variance of the process. 
+- It is extremely difficult to find the components of those 21 components. Simple methods such as
+RBF, XGBoost, linear, MLP all had some increadible high errors. 
+
+Because of this, we moved towards some new results, which are discussed in Task 2. 

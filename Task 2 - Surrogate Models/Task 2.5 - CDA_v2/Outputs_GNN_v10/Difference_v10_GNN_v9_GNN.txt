@@ -1,0 +1,123 @@
+This code is based on compare_v9_GNN.py!
+
+Three changes to training: the loss now weights each PCA mode by its
+size (field error) instead of equally, the LR stays at GNN_LR for the
+whole run, and weight decay is raised to a value that actually acts.
+Two additions after training: the trained GNN is saved to gnn_model/
+so it can be reused without retraining, and a second validation table
+scores the full Tidy3D field. The augmentation check now compares each
+op against the identity op on the same training samples.
+Both feature flags are off, as in compare_v9_GNN.py, so the model's
+inputs and size (123,218 parameters) are unchanged.
+Everything else (data loading, LPA/CDA sample matching, split, alpha_up
+fit on train_idx, the linearity check, 36-op augmentation, the
+pillar-position ground-truth check, inner split, residual PCA on
+inner_train_idx, node, edge and global features, graph, layer sizes,
+gradient clip, batch size, max epochs and the inner-train/inner-dev
+logging) is compare_v9_GNN.py's.
+
+Changes in compare_v10_GNN.py compared to compare_v9_GNN.py, in order of
+importance:
+
+--> LOSS WEIGHTED BY FIELD ERROR, NOT PER MODE (GNN_LOSS_WEIGHTING).
+     The loss is still mean(((y_pred - y_true) / y_scale)^2) over the
+     2*n_modes stacked Re/Im PCA coefficients. Only y_scale changed:
+
+         before ("per_mode"): y_scale_k = inner-train std of output k
+         now    ("field"):    y_scale_k = sqrt(mean_k std_k^2), same for all k
+
+       - With "per_mode", every mode counted equally, so the small
+         trailing modes pulled as hard as the leading ones. All outputs
+         share one network, so this weighting decides where its
+         capacity goes.
+       - The residual PCA basis is orthonormal, so with one shared scale
+         the loss is the squared field error inside the PCA subspace,
+         i.e. the numerator of the validation tables' error. (The tables
+         also divide each sample by its own residual size. The loss
+         doesn't.)
+       - Using the RMS of the per-output stds keeps the starting loss
+         near 1.
+       - GNN_LOSS_WEIGHTING = "per_mode" restores the old behaviour.
+       - New log lines before training: each mode's share of the
+         residual variance, the spread of per-sample residual size
+         (5th / 95th percentile over the median), and the weighting used.
+
+--> CONSTANT LR (plateau decay and LR reset removed).
+     GNN_LR = 1e-3 for every step. GNN_LR_PATIENCE, GNN_LR_DECAY_FACTOR
+     and GNN_LR_MIN are gone, along with the "LR ->" and "new best --
+     LR reset" log lines and the lr column in the epoch lines.
+     train_step still takes lr but is always passed GNN_LR.
+       - GNN_PATIENCE 150 -> 100. 150 left room for up to 4 LR cuts
+         before stopping, and those cuts no longer happen.
+
+--> WEIGHT DECAY 1e-4 -> 1e-2.
+     adam_step's decoupled weight decay is multiplied by the LR, so 1e-4
+     shrank the weights by only 1e-7 per step, which is effectively off.
+     The run from compare_v9_GNN.py overfit after its best epoch
+     (inner-train error kept falling while inner-dev rose). 1e-2 is
+     PyTorch's AdamW default.
+
+--> TRAINED GNN SAVED (new section 12a, gnn_model/).
+     Saved at the best inner-dev epoch, together with everything needed
+     to rebuild its predictions without retraining:
+       params.pkl       best_params, as numpy arrays
+       model_data.npz   feature standardisation, graph arrays, residual
+                        PCA basis, alpha_up, the isolated-pillar t/r/T/R
+                        table, grid coordinates, all diameters and the
+                        four index sets, the Tidy3D phase correction
+       val_fields.npz   validation Tidy3D fields, alpha_up * CDA fields
+                        and the GNN's validation predictions, for an
+                        exact check of any rebuild (~235 MB)
+       config.json      layer sizes, flags, loss weighting, LR, weight
+                        decay, LPA_FILENAME, best epoch and error
+       - Old files in gnn_model/ are deleted first, so a save that fails
+         partway can't leave a mix of two runs.
+       - A failed save logs a WARNING and the run continues to
+         validation.
+
+--> FULL-FIELD VALIDATION TABLE (new section 12b).
+     A second table after the residual one, which is unchanged. The
+     prediction is alpha_up * CDA + the reconstructed residual, scored
+     against the full Tidy3D field in two ways:
+
+         rel     = ||pred - tidy|| / ||tidy||
+         vs-mean = ||pred - tidy|| / ||tidy - inner-train mean tidy||
+
+       - vs-mean is the residual table's metric applied to the full
+         field: same numerator, different denominator.
+       - Adds an "LPA only (residual=0)" row: alpha_up * CDA with no
+         correction. It is the CDA field. The name comes from the
+         variable names carried over from the LPA script.
+
+--> AUGMENTATION CHECK ON THE SAME SAMPLES (AUG_VERIFY_TOL 0.05 -> 0.03).
+     Before: train_idx[:8] (the 8 training samples with the smallest
+     mean diameter, since samples are sorted by it), compared with
+     section 6's validation-set linear-fit error. Now: 64 random
+     training samples (seeded with rng_seed), compared with the identity
+     op's error on those same 64. Each op now differs from its baseline
+     only in the mapping, and no validation data feeds the on/off
+     decision.
+       - At small N this version can still switch augmentation off
+         without a real bug: the baseline is in-sample for the linear
+         fit and the permuted samples aren't, so the gap grows as N
+         shrinks. It passes at 8192. Look for "Augmentation DISABLED"
+         in summary.txt.
+
+--> MINOR:
+       - summary.txt is also written right after the residual table, so
+         a crash in the full-field table can't lose the training log.
+       - The augmented residual matrix (~14.5 GB) is deleted once its
+         un-augmented rows are copied out. This saves memory and doesn't
+         change results.
+       - OUT_DIR is now {N_SAMPLES}_Outputs_Compare_v10_GNN.
+
+Inputs expected in the working directory (same as compare_v9_GNN.py):
+    batch_sweep_3x3matrix.zip / batch_sweep_cache_3x3_matrix/
+    CDA_3x3_predicted_fields.npz  (the one made with CDA_field_v2.py)
+    LPA_Gaussian.py  (for build_isolated_pillar_solver)
+    CDA_physics_v2.py  (for coupling_matrix_um and solve_dipoles_batch)
+    t_of_d_cache.npz  -- optional; (re)written if missing/stale.
+
+Outputs in ./{N_SAMPLES}_Outputs_Compare_v10_GNN/:
+    summary.txt
+    gnn_model/

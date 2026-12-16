@@ -1,0 +1,28 @@
+This folder is a direct continuation of Task 1. The aim of this is to find a surrogate model that 
+allows us to predict the coefficients of the principal components with minimal error. 
+
+The components of this folder can be classified as:
+
+--> "Initial - 500 LHS": This is the first folder to consider. It contains the final results of Task 1 + the addition of XGBoost + 
++ the first versions of XGBoost/RBF models using alternative input bases. All the calculations are done on 500 data points generated
+using Latin Hypercube Sampling. 
+
+--> "Tidy3D_LPA": This folder contains the code used for Sobol sampling and to solve the memory issues LPA.py run into.
+
+--> "Old_Outputs_Sobol": This contains a list of different simulations that I did with older versions of the models. They were 
+abandoned as I found either bugs or better alternatives to some of the calculations that they were doing. Most of them had one 
+of the problems listed here: RAM problems, small changes needed to accommodate the new Sobol sampling method (like changing the 
+grid for calculating t(d) and r(d)), or increasing the number of centers in the RBF model. 
+
+--> "Checks": Those are checks important to do before implementing any models. Based on those, several decisions were taken
+and previous model versions were abandoned. Also, all the checks embedded in previous model versions were moved here for simplicity.
+
+--> "Final_Models": Those are the results that are presented in the Notion document "Task 2.1". They are based on
+all the previous work that I did. From this point, the work moved to folder Task 2.3 just to keep everything neat.
+
+
+The steps when running the final ideas on Task 2.1:
+- Run Tidy3D.py from "Tidy3D_LPA"
+- Run LPA_new.py from "Tidy3D_LPA"
+- Run Checks_Before.py from "Checks"
+- Run the relevant model (RBF/XGBoost/GNN) from "Final_Models"

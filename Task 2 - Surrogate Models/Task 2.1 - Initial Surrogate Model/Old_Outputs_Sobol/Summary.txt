@@ -1,0 +1,56 @@
+This folder collects the intermediate compare_v*_XGBoost.py / compare_v*_RBF.py runs done
+while adapting the Task 2.1 pipeline to Sobol-sampled data. All of them were superseded by
+the versions kept in "Final_Models" (v7_XGBoost -> XGBoost_Coupled_Outputs, v5_RBF ->
+RBF_Coupled_Outputs); nothing here is used going forward, kept only as a record of what was
+tried and why it was dropped.
+
+--> Outputs_XGBoost_v3: first Sobol run of the XGBoost(u) surrogate carried over from the
+     500-LHS work (compare_v3 in "Initial - 500 LHS"), re-run at 512 Sobol samples. Up-monitor
+     error came out at 47.0% vs 51.6% on LHS. Still uses both up and down monitors.
+
+--> Outputs_XGBoost_v4: added an in-sample-vs-held-out overfit check and collapsed the
+     per-subsample learning-curve sweep to a single full-data point, after v3 crashed ~2.5h
+     into an overnight run from a SIGSEGV in Accelerate's BLAS (worked around here with
+     VECLIB_MAXIMUM_THREADS=1). At 8192 samples: up 29.5% / down 60.3% val error, 4.4pp /
+     8.4pp train-val gap -- confirmed overfitting was not the real bottleneck.
+
+--> Outputs_XGBoost_v5: dropped the down monitor entirely (its val error was consistently
+     ~2x worse than up's) and switched to grouped CV, since ungrouped CV had been leaking
+     augmented copies of the same sample across train/val. Up-monitor val error: 29.5% at
+     6554 samples.
+
+--> Outputs_XGBoost_v6: appended the raw 9 pillar diameters onto the u-features before
+     standardizing, giving XGBoost direct access to diameters alongside the t(d)/r(d)
+     features. Up error improved slightly to 28.1%. Missing the NULL TEST and augmentation-
+     consistency check that v5 had -- never carried over.
+
+--> Outputs_RBF_v4: rebuilt from compare_v3_RBF.py and compare_v6_XGBoost.py to bring back 
+     the NULL TEST, cut the model set down to RBF-only (dropped Linear/Quad-ridge variants), 
+     and dropped the down monitor (same call as v6_XGBoost, after down consistently scored 
+     ~2x worse than up). All plotting removed. Best model at 8192 samples: 
+     RBF (u+d) 31.91% mean / 30.04% median vs a 1.25% ceiling.
+
+--> Outputs_RBF_v5: raised max_centers 800->1500 and standardized t-only features
+     independently; otherwise a near-identical rerun of v4. Best model: RBF (u+d) 28.68%
+     mean / 27.34% median vs a 1.29% ceiling.
+
+--> Outputs_XGBoost_v7: rebuilt on v5_RBF's structure (keeping the NULL TEST +
+     augmentation check) with v6's XGBoost(u+d) model swapped in, dropping the overfit
+     tracking that had already been ruled out. Final numbers: XGBoost (u+d) 28.27% mean /
+     26.90% median vs a 1.29% ceiling -- essentially tied with RBF v5's 28.68%. This is the
+     version carried into Final_Models/XGBoost_Coupled_Outputs, alongside RBF v5 for
+     Final_Models/RBF_Coupled_Outputs.
+
+Note on comparing the percentages above: Outputs_XGBoost_v3 through _v6 each fit their own
+residual-PCA basis on the augmented (x4) training rows themselves and normalize validation
+error against that basis's own mean (each has a comment to this effect: "matches the
+'learning curve' convention used in v2/v3, not the 'train_mean' convention used in the
+original v1"). Outputs_RBF_v4, Outputs_RBF_v5, and Outputs_XGBoost_v7 instead fit the PCA
+basis once on the unaugmented train_idx rows and project the augmented rows into that fixed
+basis before training -- the original v1 convention, inherited unchanged through the RBF
+line and restored in v7. So the v3-v6 percentages above are not on the same footing as the
+RBF_v4/RBF_v5/v7 trio; only the latter three (and v1) share a normalization basis.
+
+Net picture: RBF and XGBoost converge to about the same ~28% field-level error on the u+d
+feature set once the down monitor is dropped and CV is grouped correctly; the 1.25-1.29%
+ceiling shows there's still a lot of room a better surrogate or feature set could close.

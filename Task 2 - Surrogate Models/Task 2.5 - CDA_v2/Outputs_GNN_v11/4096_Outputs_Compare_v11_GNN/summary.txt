@@ -1,0 +1,113 @@
+Split: 3277 train / 819 val
+alpha_up = -4.904-3.863j
+Cropped grids: up 67x67, samples = 4096
+
+=== LINEARITY CHECK: u-features -> CDA field (informative, not pass/fail) ===
+CDA-field PCA components (99.5% of variance): 9
+u-feature dim: 36 (Re/Im t x9, Re/Im r x9)
+Linear-fit val error (u -> CDA field): 97.797%
+PCA truncation floor (true coeffs): 0.011%
+EXPECTED for a coupled solve (97.80% vs floor 0.01%): CDA's field is not linear in isolated-pillar u-features, unlike LPA's -- this measures how much inter-pillar coupling u-features alone miss, it is NOT a pipeline-bug signal the way it was for LPA.
+
+=== AUGMENTATION CONSISTENCY CHECK ===
+  op 'e_t01': mean rel error = 100.93% (baseline 99.86%)
+  op 'e_t02': mean rel error = 99.80% (baseline 99.86%)
+  op 'e_t10': mean rel error = 99.75% (baseline 99.86%)
+  op 'e_t11': mean rel error = 100.48% (baseline 99.86%)
+  op 'e_t12': mean rel error = 99.92% (baseline 99.86%)
+  op 'e_t20': mean rel error = 101.02% (baseline 99.86%)
+  op 'e_t21': mean rel error = 100.00% (baseline 99.86%)
+  op 'e_t22': mean rel error = 100.10% (baseline 99.86%)
+  op 'mx_t00': mean rel error = 99.93% (baseline 99.86%)
+  op 'mx_t01': mean rel error = 99.92% (baseline 99.86%)
+  op 'mx_t02': mean rel error = 100.34% (baseline 99.86%)
+  op 'mx_t10': mean rel error = 99.11% (baseline 99.86%)
+  op 'mx_t11': mean rel error = 101.66% (baseline 99.86%)
+  op 'mx_t12': mean rel error = 99.55% (baseline 99.86%)
+  op 'mx_t20': mean rel error = 101.24% (baseline 99.86%)
+  op 'mx_t21': mean rel error = 100.14% (baseline 99.86%)
+  op 'mx_t22': mean rel error = 100.11% (baseline 99.86%)
+  op 'my_t00': mean rel error = 100.32% (baseline 99.86%)
+  op 'my_t01': mean rel error = 100.80% (baseline 99.86%)
+  op 'my_t02': mean rel error = 100.65% (baseline 99.86%)
+  op 'my_t10': mean rel error = 99.18% (baseline 99.86%)
+  op 'my_t11': mean rel error = 100.30% (baseline 99.86%)
+  op 'my_t12': mean rel error = 98.24% (baseline 99.86%)
+  op 'my_t20': mean rel error = 101.21% (baseline 99.86%)
+  op 'my_t21': mean rel error = 100.09% (baseline 99.86%)
+  op 'my_t22': mean rel error = 100.28% (baseline 99.86%)
+  op 'c2_t00': mean rel error = 99.65% (baseline 99.86%)
+  op 'c2_t01': mean rel error = 101.40% (baseline 99.86%)
+  op 'c2_t02': mean rel error = 100.84% (baseline 99.86%)
+  op 'c2_t10': mean rel error = 98.87% (baseline 99.86%)
+  op 'c2_t11': mean rel error = 99.15% (baseline 99.86%)
+  op 'c2_t12': mean rel error = 99.62% (baseline 99.86%)
+  op 'c2_t20': mean rel error = 101.12% (baseline 99.86%)
+  op 'c2_t21': mean rel error = 100.82% (baseline 99.86%)
+  op 'c2_t22': mean rel error = 99.83% (baseline 99.86%)
+Augmentation check passed (errors within 3pp of the identity op's 99.86% error on the same samples).
+
+=== GNN INNER SPLIT ===
+Inner train / dev (drawn from the 3277-sample training set; val_idx untouched): 2808 / 469
+
+=== RESIDUAL PCA ===
+Residual PCA components (99.5%): 9
+Known-coefficient ceiling (best any surrogate can do): 0.80%
+Pillar-position ground-truth check passed (TRANSPOSED = True, max error 0 nm)
+
+=== GNN GRAPH STRUCTURE ===
+9 nodes, 72 directed edges (all pairs, incl. diagonals), 3 static edge features
+Inner-train augmented: 2808 -> 101088 samples (x36)
+Residual-PCA target dim: 9 complex modes (18 real outputs)
+Residual-mode variance share (inner-train): 26.6%, 22.3%, 22.0%, 11.7%, 11.4%, 1.5%, 1.5%, 1.5%, 1.5%
+Residual size across inner-train samples (5th / 95th percentile, relative to median): 0.80 / 1.25
+Loss weighting: field
+[  366.4s]   epoch 1/900: train loss 0.1678, inner-train field err 32.65%, inner-dev field err 32.16% (best 32.16% @ epoch 1)
+[  536.4s]   epoch 10/900: train loss 0.0455, inner-train field err 21.02%, inner-dev field err 21.49% (best 21.49% @ epoch 10)
+[  729.3s]   epoch 20/900: train loss 0.0361, inner-train field err 19.09%, inner-dev field err 19.77% (best 19.55% @ epoch 19)
+[  921.8s]   epoch 30/900: train loss 0.0306, inner-train field err 17.34%, inner-dev field err 18.26% (best 18.15% @ epoch 29)
+[ 1114.4s]   epoch 40/900: train loss 0.0257, inner-train field err 15.95%, inner-dev field err 16.76% (best 16.76% @ epoch 40)
+[ 1313.3s]   epoch 50/900: train loss 0.0222, inner-train field err 14.94%, inner-dev field err 16.12% (best 16.08% @ epoch 49)
+[ 1514.9s]   epoch 60/900: train loss 0.0196, inner-train field err 14.01%, inner-dev field err 15.61% (best 15.34% @ epoch 59)
+[ 1714.4s]   epoch 70/900: train loss 0.0172, inner-train field err 12.89%, inner-dev field err 14.79% (best 14.79% @ epoch 70)
+[ 1916.8s]   epoch 80/900: train loss 0.0153, inner-train field err 12.31%, inner-dev field err 14.56% (best 14.48% @ epoch 79)
+[ 2113.2s]   epoch 90/900: train loss 0.0137, inner-train field err 11.52%, inner-dev field err 14.15% (best 14.12% @ epoch 89)
+[ 2318.5s]   epoch 100/900: train loss 0.0129, inner-train field err 11.91%, inner-dev field err 14.67% (best 14.08% @ epoch 95)
+[ 2516.4s]   epoch 110/900: train loss 0.0120, inner-train field err 10.91%, inner-dev field err 14.14% (best 14.01% @ epoch 105)
+[ 2714.0s]   epoch 120/900: train loss 0.0115, inner-train field err 10.72%, inner-dev field err 14.18% (best 13.98% @ epoch 119)
+[ 2909.4s]   epoch 130/900: train loss 0.0110, inner-train field err 10.38%, inner-dev field err 14.12% (best 13.98% @ epoch 119)
+[ 3102.0s]   epoch 140/900: train loss 0.0107, inner-train field err 11.02%, inner-dev field err 14.93% (best 13.98% @ epoch 119)
+[ 3303.6s]   epoch 150/900: train loss 0.0102, inner-train field err 10.18%, inner-dev field err 14.46% (best 13.98% @ epoch 119)
+[ 3506.9s]   epoch 160/900: train loss 0.0100, inner-train field err 11.04%, inner-dev field err 15.29% (best 13.98% @ epoch 119)
+[ 3700.7s]   epoch 170/900: train loss 0.0098, inner-train field err 10.03%, inner-dev field err 14.48% (best 13.98% @ epoch 119)
+[ 3894.2s]   epoch 180/900: train loss 0.0096, inner-train field err 10.17%, inner-dev field err 14.75% (best 13.98% @ epoch 119)
+[ 4086.8s]   epoch 190/900: train loss 0.0093, inner-train field err 9.50%, inner-dev field err 14.40% (best 13.98% @ epoch 119)
+[ 4283.8s]   epoch 200/900: train loss 0.0092, inner-train field err 9.74%, inner-dev field err 14.60% (best 13.98% @ epoch 119)
+[ 4473.7s]   epoch 210/900: train loss 0.0092, inner-train field err 9.55%, inner-dev field err 14.66% (best 13.98% @ epoch 119)
+[ 4644.6s]   early stop at epoch 219 (no improvement for 100 epochs)
+
+=== GNN TRAINING ===
+123218 parameters. Best inner-dev field error: 13.98% (epoch 119), inner-train field err at that epoch: 10.57%
+Saved trained GNN (epoch 119) and its preprocessing to ./4096_Outputs_Compare_v11_GNN/gnn_model/
+
+=== VALIDATION RESULTS (field-level error, v1 metric, up monitor only) ===
+                  Model | mean err % |  median %
+------------------------------------------------
+ GNN (all-pairs, joint) |     14.44% |    13.50%
+           Predict mean |    100.00% |   100.00%
+------------------------------------------------
+       Ceiling (true C) |      0.80% |     0.73%
+(100% == predicting the training mean; compare against grouped_comparison_XGBoost.py / grouped_comparison_RBF.py's tables)
+(down monitor dropped entirely -- up monitor only, see section 1)
+(model selection here is a single grouped train/inner-dev split, not full k-fold CV -- see section 7b -- since retraining a neural net per CV fold is far more expensive than for trees/kernel ridge; val_idx itself was never touched during training or early stopping)
+
+=== VALIDATION RESULTS (field-level error, full Tidy3D field, up monitor only) ===
+                  Model | rel mean % | rel med % | vs-mean mean % | vs-mean med %
+---------------------------------------------------------------------------------
+ GNN (all-pairs, joint) |     13.90% |    12.99% |         14.42% |        13.47%
+           Predict mean |     97.74% |    97.54% |         99.92% |        99.67%
+  LPA only (residual=0) |     99.30% |    99.21% |        101.88% |       101.26%
+---------------------------------------------------------------------------------
+       Ceiling (true C) |      0.78% |     0.71% |          0.80% |         0.73%
+(rel = ||pred - tidy|| / ||tidy||; vs-mean = ||pred - tidy|| / ||tidy - inner-train mean tidy||, i.e. the residual table's metric applied to the full field -- 100% == predicting the mean Tidy3D field)
+('Predict mean' here = alpha_up*LPA + mean residual; 'LPA only' = alpha_up*LPA with no correction)

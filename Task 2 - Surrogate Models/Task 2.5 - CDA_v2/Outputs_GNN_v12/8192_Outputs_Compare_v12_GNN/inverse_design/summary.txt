@@ -1,0 +1,11 @@
+Loaded ./8192_Outputs_Compare_v12_GNN/gnn_model/: best epoch 154 (inner-dev err 11.58%), 9 residual modes, 8192 designs, 1638 validation targets
+
+=== 0. CONSISTENCY CHECKS ===
+Rebuilt GNN vs the training run's saved validation predictions: max rel diff 0.0e+00
+Rebuilt alpha_up*CDA vs the training run's reference fields: max rel diff 3.1e-16
+Full-field relative error on validation: mean 11.47%, median 10.62% (should match the GNN full-field row of ./8192_Outputs_Compare_v12_GNN/summary.txt)
+
+=== 1. IDENTIFICATION (each validation target's Tidy3D field vs the surrogate fields of all 8192 dataset designs) ===
+          CDA + GNN: correct design identified for 1638 / 1638 validation targets (100.0%)
+CDA + mean residual: correct design identified for 0 / 1638 validation targets (0.0%)
+(identified = d_true's surrogate field is the closest to the target's Tidy3D field of all 8192 dataset designs. CDA + mean residual adds the same mean residual field to every candidate, so its gap to CDA + GNN is what the design-dependent GNN correction adds.)

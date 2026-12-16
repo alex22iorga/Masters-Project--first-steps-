@@ -1,0 +1,30 @@
+This code is based on compare_v5_RBF.py!
+
+Changes in compare_v6_RBF.py compared to compare_v5_RBF.py, in order of importance:
+
+--> NEW FEATURE SET: NEAREST-NEIGHBOR COUPLING (u+d+coupling). Added section
+     5c (PITCH_NM, neighbor_pairs(), NEIGHBOR_PAIRS, coupling_features()):
+     for each of the 12 edge-adjacent pillar pairs on the 3x3 grid (via the
+     same _pos() mapping the augmentation check above already validates),
+     computes an estimated edge-to-edge gap (pitch_nm - mean diameter) and a
+     diameter cross term. These 24 features are appended to the existing u+d
+     hybrid (Uud_train_raw/Uud_val_raw) to build a new Xudc_train/Xudc_val
+     feature set, standardized the same way as the other feature blocks.
+     u_features() comes from an ISOLATED single-pillar solver and
+     structurally cannot represent near-field coupling between neighboring
+     pillars; these features give the regressors direct access to that
+     coupling instead of forcing them to infer it from raw d alone.
+
+--> ELLS (RBF lengthscale grid) EXTENDED. 10**linspace(-0.7, 1.3, 7) ->
+     10**linspace(-0.7, 2.3, 10) (comment: "Extended to avoid CV hitting the
+     edge of the grid for some modes") -- widens the upper end of the
+     lengthscale search so per-mode CV isn't artificially capped there,
+     needed now that a 5th (higher-dimensional) feature set is in the mix.
+
+
+Inputs expected in the working directory (same as v5):
+    batch_sweep_3x3matrix.zip / batch_sweep_cache_3x3_matrix/
+    LPA_3x3_predicted_fields.npz
+    LPA_new.py  (for build_isolated_pillar_solver)
+
+Outputs: summary.txt in ./{N_SAMPLES}_Outputs_Compare_v6_RBF/

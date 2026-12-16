@@ -1,0 +1,30 @@
+This code is based on compare_v7_XGBoost.py!
+
+Changes in compare_v8_XGBoost.py compared to compare_v7_XGBoost.py, in order of importance:
+
+--> NEW FEATURE SET: NEAREST-NEIGHBOR COUPLING (u+d+coupling). Added section
+     5c (PITCH_NM, neighbor_pairs(), NEIGHBOR_PAIRS, coupling_features()):
+     for each of the 12 edge-adjacent pillar pairs on the 3x3 grid (via the
+     same _pos() mapping the augmentation check already validates), computes
+     an estimated edge-to-edge gap (pitch_nm - mean diameter) and a diameter
+     cross term. These 24 features are appended to the existing u+d hybrid
+     (Uud_train_raw/Uud_val_raw) to build a new Xudc_train/Xudc_val feature
+     set, standardized the same way as the other feature blocks. u_features()
+     comes from an ISOLATED single-pillar solver and structurally cannot
+     represent near-field coupling between neighboring pillars; these
+     features give the regressors direct access to that coupling instead of
+     forcing them to infer it from raw d alone.
+
+--> XGB_PARAM_GRID WIDENED. max_depth: (2, 3, 5) -> (5, 7, 9); (n_estimators,
+     lr) pairs: 3 -> 5, adding a cheaper (100, 0.15) point and a more
+     conservative (1200, 0.02) point; reg_alpha: 10**-np.arange(1, 6) (1e-1
+     .. 1e-5) -> 10**-np.arange(-2, 8) (1e2 .. 1e-7), a much wider and
+     shifted regularization range. Both changes follow from fitting 5 feature
+     sets now instead of 1.
+
+Inputs expected in the working directory (same as v7):
+    batch_sweep_3x3matrix.zip / batch_sweep_cache_3x3_matrix/
+    LPA_3x3_predicted_fields.npz
+    LPA_new.py  (for build_isolated_pillar_solver)
+
+Outputs: summary.txt in ./{N_SAMPLES}_Outputs_Compare_v8_XGBoost/

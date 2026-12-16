@@ -1,0 +1,12 @@
+# Python 3.13 (the scripts were run with 3.13.5; xgboost needs at least 3.12)
+fmmax==1.7.1
+h5py==3.16.0
+jax==0.10.2
+jaxlib==0.10.2
+matplotlib==3.11.0
+numpy==2.4.6
+pandas==3.0.3
+scikit-learn==1.9.0   # only needed for Tasks 1 and 2
+scipy==1.18.0
+tidy3d==2.11.2
+xgboost==3.3.0        # only needed for Tasks 1 and 2

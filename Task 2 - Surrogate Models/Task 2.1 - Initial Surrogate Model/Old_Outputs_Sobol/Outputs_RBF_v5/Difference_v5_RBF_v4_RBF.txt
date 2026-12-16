@@ -1,0 +1,66 @@
+This code is based on compare_v4_RBF.py!
+
+Changes in compare_v5_RBF.py compared to compare_v4_RBF.py, in order of importance:
+
+--> NULL TEST ADDED BACK. v4's section 6b built W_null (u-features ->
+     LPA-field PCA coefficients) only to power the augmentation consistency
+     check in section 7 -- U_val was never constructed, so the "null test"
+     implied by that section never actually fit/predicted on held-out data.
+     This version brings back the check from previous models.
+
+--> MODEL SET CUT DOWN TO RBF-ONLY. v4 compared 8 models: Linear (d), RBF
+     (d), Linear (u), Quad ridge (u), RBF (u), RBF (t), RBF (u+d), Predict
+     mean -- via ridge_fit_predict() and quad_expand(). This version removes
+     ridge_fit_predict(), quad_expand(), and the Linear (d)/Linear (u)/Quad
+     ridge (u) models entirely. Only RBF (d), RBF (u), RBF (u+d), RBF (t
+     only), and Predict mean remain.
+
+--> DATASET SUBSETTING ADDED. New N_SAMPLES constant (8192) truncates
+     hdf5_files (now sorted() for reproducible ordering) to the first N
+     samples found; set to None to use everything in CACHE_DIR. OUT_DIR
+     becomes f"{N_SAMPLES}_Outputs_Compare_RBF" instead of the fixed
+     "compare_v4_RBF_outputs", so different-size runs don't overwrite each
+     other's outputs.
+
+--> N_T_GRID: 301 -> 11, with a new comment explaining Sobol only uses 11
+     distinct diameter values, so the isolated-pillar solver only needs to be
+     evaluated at those 11 points rather than a dense 301-point curve.
+     d_min, d_max are now hardcoded to the design range (70.0, 170.0) instead
+     of derived from tidy_diams_nm.min()/.max(), guarded by a new assert that
+     the sampled diameters fall within that range.
+
+--> Added summarize_hp(): logs each RBF model's chosen (ell, lambda) range
+     across PCA modes and warns if CV landed on the edge of the ELLS/LAMBDAS
+     grid for any mode (previously rbf_*_hp was computed and silently
+     discarded).
+
+--> rbf_fit_predict(): max_centers 800 -> 1500.
+
+--> t-only features (Xt_train/Xt_val) are now standardized independently
+     (new Ut_train_raw/ut_mu/ut_sd) instead of sliced from the
+     already-standardized Xu_train/Xu_val. Numerically identical to v4's
+     approach (per v4's own comment: per-column z-scores don't depend on
+     other columns) -- just decouples the t-only feature set from the
+     u-space one in code.
+
+--> ALL PLOTTING REMOVED. matplotlib/matplotlib.pyplot imports, the Figure 2
+     bar chart, and plt.show() are gone. savefig() is still defined but is
+     now dead code -- nothing calls it.
+
+--> from LPA import build_isolated_pillar_solver -> from LPA_new import
+     build_isolated_pillar_solver.
+
+--> Minor: the LPA-match warning in match_lpa_sample() uses log() instead of
+     print() (so it lands in summary.txt); several comment/log-string
+     rewordings (e.g. "Cropped grid" -> "Cropped grids: up ..."); the final
+     section header reads "13. Write summary" (was "11." in v4) despite no
+     sections 11-12 existing in this file -- vestigial numbering, doesn't
+     match the actual section count.
+
+Inputs expected in the working directory:
+    batch_sweep_3x3matrix.zip /
+    batch_sweep_cache_3x3_matrix/
+    LPA_3x3_predicted_fields.npz
+    LPA_new.py  (for build_isolated_pillar_solver)
+
+Outputs: summary.txt in ./{N_SAMPLES}_Outputs_Compare_RBF/ (no figures -- plotting was removed)

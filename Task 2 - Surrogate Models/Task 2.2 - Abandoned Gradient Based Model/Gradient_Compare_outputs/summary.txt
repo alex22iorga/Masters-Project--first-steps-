@@ -1,0 +1,56 @@
+Processing Tidy3D data...
+  [saved] Gradient_Compare_outputs/fig1_tidy_phase_up.png
+  [saved] Gradient_Compare_outputs/fig2_tidy_phase_down.png
+Global reference scale fit: up alpha=-18.35-21.23j (|.|=28.06, angle=-2.2835 rad), down alpha=-26.43-3.32j (|.|=26.64, angle=-3.0166 rad)
+Sample 0 [Up]: mean phase diff = 0.1066 rad, std = 1.3830 rad
+Sample 0 [Down]: mean phase diff = 0.6663 rad, std = 1.7258 rad
+  [saved] Gradient_Compare_outputs/fig3_phase_compare_sample0.png
+Sample 3 [Up]: mean phase diff = 0.4760 rad, std = 1.1453 rad
+Sample 3 [Down]: mean phase diff = 0.4202 rad, std = 1.5490 rad
+  [saved] Gradient_Compare_outputs/fig3_phase_compare_sample3.png
+Sample 5 [Up]: mean phase diff = 0.5733 rad, std = 1.5088 rad
+Sample 5 [Down]: mean phase diff = -0.1562 rad, std = 1.2436 rad
+  [saved] Gradient_Compare_outputs/fig3_phase_compare_sample5.png
+Cropped fields to LPA bounds: up (67, 67), down (67, 67)
+Sample 0 [Up] (cropped): mean phase diff = 0.1568 rad, std = 1.3150 rad
+Sample 0 [Down] (cropped): mean phase diff = 0.7106 rad, std = 1.7492 rad
+  [saved] Gradient_Compare_outputs/fig4_phase_compare_cropped_sample0.png
+Sample 3 [Up] (cropped): mean phase diff = 0.5125 rad, std = 1.1659 rad
+Sample 3 [Down] (cropped): mean phase diff = 0.4873 rad, std = 1.5687 rad
+  [saved] Gradient_Compare_outputs/fig4_phase_compare_cropped_sample3.png
+Sample 5 [Up] (cropped): mean phase diff = 0.5642 rad, std = 1.5437 rad
+Sample 5 [Down] (cropped): mean phase diff = -0.0818 rad, std = 1.2236 rad
+  [saved] Gradient_Compare_outputs/fig4_phase_compare_cropped_sample5.png
+Field matrix shape: (250, 8978) (n_diam, n_features)
+Split: 200 training samples, 50 validation samples (of 250 total)
+
+Building isolated-pillar LPA solver (JIT warmup can take ~15-20s)...
+
+=== Gradient-Based Inversion Smoke Test (validation sample) ===
+
+--- Gradient sanity check (at true diameters) ---
+Gradient (d loss / d diameter_i, nm): [  95431.67383276 -755804.03964701 3970287.32018612 -431960.37125438
+ 1036858.37445396 -317211.04060315   90831.79230827 -669662.65790812
+    5034.21537947]
+  contains NaN: False
+  contains Inf: False
+  all exactly zero: False
+  gradient norm: 4.26175e+06
+Gradient sanity check PASSED: gradient is finite and non-zero.
+
+  restart 0: final loss = 7.31291e+07 (nit=14)
+  restart 1: final loss = 7.31291e+07 (nit=14)
+  restart 2: final loss = 8.46531e+07 (nit=17)
+Validation sample index: 7
+Recovered diameters (nm): [143.25 136.23  70.   103.9  121.22 137.22  93.79 108.77 145.01]
+True diameters      (nm): [ 73.31  87.09 152.5  106.24 131.92  88.48 104.43  90.03  88.74]
+Per-pillar % error: [95.4  56.42 54.1   2.2   8.11 55.08 10.19 20.81 63.4 ]
+Mean % error across 9 pillars: 40.63%
+Final loss at recovered diameters: 7.31291e+07
+Loss at TRUE diameters (LPA-achievable baseline, not necessarily zero since LPA only approximates coupled-pillar physics): 1.86759e+08
+Total inversion wall time (3 restarts, incl. one-time JIT compile): 734.6s
+
+Field-space relative error (same normalization as Linear/RBF/MLP table): 67.28%
+  (directly comparable to: Linear=89.39%, RBF=86.65%, MLP=98.34%)
+  (compare to mean % diameter error: 40.63%)
+Single loss+grad evaluation time (post-warmup, mean of 10): 14166.65 ms

@@ -1,0 +1,7 @@
+This document includes a new set of measurements done using LPA_Gaussian.py + new features. The folders are as follows:
+- "LPA_models": the different LPA models considered to solve the hard step change in amplitude/phase at pillar boundary.
+- "Checks": includes the new Checks_Before_v2.py and its results.
+- "Outputs_XGBoost_v9": measurements done with the up and down monitor respectively in order to prove again that the down monitor 
+is not worth including.  XGBoost_v9 is an upgrade to  XGBoost_v8
+- "Outputs_GNN_v3" the upgrade to v2 which is equivalent to the update done in XGBoost_v9 compared to XGBoost_v8
+- "Outputs_RBF_v7" the upgrade to v6 which is equivalent to the update done in XGBoost_v9 compared to XGBoost_v8

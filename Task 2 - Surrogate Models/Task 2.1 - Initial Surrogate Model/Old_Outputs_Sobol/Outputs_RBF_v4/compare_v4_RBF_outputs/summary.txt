@@ -1,0 +1,35 @@
+alpha_up = -19.98-20.29j
+Cropped grid: 67x67, samples = 8192
+Split: 6554 train / 1638 val
+
+=== AUGMENTATION CONSISTENCY CHECK ===
+  op 'mx': mean rel error = 0.00%
+  op 'my': mean rel error = 0.00%
+  op 'c2': mean rel error = 0.00%
+Augmentation check passed.
+
+=== RESIDUAL PCA ===
+Residual PCA components (99.5%): 9
+Known-coefficient ceiling (best any surrogate can do): 1.25%
+Augmented training set: 6554 -> 26216 samples (x4)
+  (6554 independent groups for CV purposes, not 26216 independent rows)
+Feature dims: d-space 9, u-space 36, u-quadratic 702, t-only 18, u+d 45
+
+=== FITTING SURROGATES (per-mode, grouped CV) ===
+
+=== VALIDATION RESULTS (field-level error, v1 metric, up monitor only) ===
+           Model | mean err % |  median %
+-----------------------------------------
+      Linear (d) |     88.40% |    88.36%
+         RBF (d) |     55.39% |    54.26%
+      Linear (u) |     70.59% |    67.93%
+  Quad ridge (u) |     40.10% |    37.78%
+         RBF (u) |     39.89% |    37.59%
+         RBF (t) |     52.18% |    51.61%
+       RBF (u+d) |     31.91% |    30.04%
+    Predict mean |    100.00% |   100.00%
+-----------------------------------------
+Ceiling (true C) |      1.25% |     1.14%
+(100% == predicting the training mean; v1 scored Linear 89.4 / RBF 86.7 / MLP 98.3 on this metric)
+(down monitor dropped entirely -- see module docstring)
+(CV used to select hyperparameters above is GROUPED by original sample -- see section 5b -- so these numbers should not benefit from the augmentation-leak that inflated earlier ungrouped runs)

@@ -1,0 +1,79 @@
+This code is based on compare_v10_GNN.py!
+
+Two changes: with N_SAMPLES set, the run now uses the first N samples
+in Sobol draw order instead of an effectively random N, and weight decay
+is raised again. The saved file has N_SAMPLES = 4096 (was 8192).
+Everything else (data loading, LPA/CDA sample matching, the mean-diameter
+sort, split, alpha_up fit on train_idx, the linearity check, 36-op
+augmentation and its check, the pillar-position ground-truth check,
+inner split, residual PCA on inner_train_idx, features, graph, layer
+sizes, loss weighting, constant LR, the model save and both validation
+tables) is compare_v10_GNN.py's.
+
+Changes in compare_v11_GNN.py compared to compare_v10_GNN.py, in order of
+importance:
+
+--> FIRST N SAMPLES IN SOBOL DRAW ORDER (new first_n_sobol_files()).
+     Tidy3D's Batch.run() names each result file by its cloud task ID
+     (fdve-<random uuid>.hdf5). So hdf5_files[:N_SAMPLES], taken from
+     sorted filenames, was a fixed but random N samples, not the first
+     N Sobol draws, and it lost the more even coverage of the first N
+     Sobol points (sampling_check.py compares the two). Now each file is
+     matched to its row in diameters.csv, whose row order is the draw
+     order, and the N earliest draws are kept:
+
+         before: sorted(filenames)[:N]
+         now:    the N files with the lowest diameters.csv row index
+
+       - The match is by diameters. Each file's JSON header holds the 9
+         pillar radii it was built from. h5py reads only that header, not
+         the field data, and the diameters are compared with the CSV rows
+         rounded to 0.01 um (the diameter grid step).
+       - batch.hdf5 can't be used for this: each Tidy3D.py run rewrites
+         it, so it only lists the last submission.
+       - The kept files are returned in filename order, not draw order.
+         So only which samples are used changes, not how they are
+         ordered. Load order still breaks the many ties in the
+         mean-diameter sort, and those ties feed the split.
+       - When N_SAMPLES is None or at least the number of files (8192),
+         every file is kept and nothing is read. So the 8192 run uses the
+         same samples and split as compare_v10_GNN.py.
+       - The file name -> row index map is cached in
+         sobol_index_cache.json in the working directory, so each header
+         is read only once. New files are matched on the next run. The
+         cache is written to a temp file and then renamed, so an
+         interrupted write can't leave it truncated.
+       - Stops with a ValueError if two CSV rows have the same diameters
+         (Tidy3D.py's duplicate check only covers one run's batch), if a
+         file's diameters aren't in the CSV, or if two files match the
+         same row (e.g. a duplicate download).
+
+--> WEIGHT DECAY 1e-2 -> 3e-2.
+     With 1e-2, the run from compare_v10_GNN.py still overfit after its
+     best epoch (inner-train error kept falling while inner-dev rose).
+     adam_step multiplies the weight decay by GNN_LR, so 3e-2 shrinks
+     the weights by 3e-5 per step.
+
+--> MINOR:
+       - N_SAMPLES 8192 -> 4096 in the saved file. Both 4096 and 8192
+         were run.
+       - The N_SAMPLES log line now says "in Sobol draw order". It counts
+         the available files after batch.hdf5 is removed. Before, it used
+         len(all_files) - 1, which assumed batch.hdf5 was there.
+       - New imports: csv, h5py.
+       - OUT_DIR is now {N_SAMPLES}_Outputs_Compare_v11_GNN.
+
+Inputs expected in the working directory (same as compare_v10_GNN.py):
+    batch_sweep_3x3matrix.zip / batch_sweep_cache_3x3_matrix/
+      (its diameters.csv is now read when N_SAMPLES is below the
+      number of files)
+    CDA_3x3_predicted_fields.npz  (the one made with CDA_field_v2.py)
+    LPA_Gaussian.py  (for build_isolated_pillar_solver)
+    CDA_physics_v2.py  (for coupling_matrix_um and solve_dipoles_batch)
+    t_of_d_cache.npz  -- optional; (re)written if missing/stale.
+    sobol_index_cache.json  -- optional; (re)written if files are
+      missing from it.
+
+Outputs in ./{N_SAMPLES}_Outputs_Compare_v11_GNN/:
+    summary.txt
+    gnn_model/

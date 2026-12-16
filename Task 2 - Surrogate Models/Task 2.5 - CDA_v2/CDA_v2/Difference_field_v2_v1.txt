@@ -1,0 +1,52 @@
+This code is based on CDA_field.py!
+
+The one real change is that it uses CDA_physics_v2.py, the
+cross-polarized CDA, instead of CDA_physics.py. Each pillar's dipole is
+now (p_x, p_y), and the propagated field includes the part radiated by
+p_y. Everything else (the samples from batch_sweep_3x3matrix.zip, the
+384 x 384 pixel-centre grid, n_rings = 64 and dz = 0.59 um for the kernel,
+the row-chunked kernel build, the 50-sample memmap chunks, the self-image
+switch, the npz keys and the file names) is CDA_field.py's.
+
+Changes in CDA_field_v2.py compared to CDA_field.py, in order of
+importance:
+
+--> FIELD INCLUDES p_y. solve_dipoles_batch() now returns (n_samples, 18),
+     [p_x_1..9, p_y_1..9], from one batched 18 x 18 solve.
+     field_at_points() combines both halves with the two kernels:
+
+         E_x(x, y) = sum_i p_x,i K_xx,i(x, y) + sum_i p_y,i K_xy,i(x, y)
+
+     field_up is still complex E_x at the up monitor, (n_samples, 384,
+     384), so the npz has the same keys, shapes and dtype as before. Only
+     the values change. There is still no field_down and no E_y.
+
+     The file names are the same too (CDA_3x3_predicted_fields.npz, or
+     ..._no_self_image.npz), and nothing inside says which CDA made the
+     file. Keep the two versions' files in their own folders, and don't
+     run this where an older file should stay: it is overwritten.
+
+--> TWO KERNELS. propagation_kernel_tiled() builds kernel_xx and
+     kernel_xy together and returns them as a pair, like
+     CDA_physics_v2.propagation_kernel(). On each 8-row chunk it computes
+     dx/dy once, then calls green_xx and green_xy on it.
+       - Building the kernel takes about twice as long.
+       - The two are evaluated one after the other, so a chunk step peaks
+         only slightly higher than before (green_xx now also keeps ny, one
+         more ~0.4 GB array), not twice as high. KERNEL_ROW_CHUNK is
+         still 8.
+       - The finished kernels are 2 x ~21 MB.
+
+Inputs expected in the working directory (same as CDA_field.py, with
+CDA_physics_v2.py in place of CDA_physics.py):
+    batch_sweep_3x3matrix.zip  (for diameters.csv)
+    CDA_physics_v2.py
+    t_of_d_cache.npz  -- optional, read only. If it is missing or was
+                         built on a different diameter grid, t(d) is
+                         rebuilt with LPA_Gaussian.py (needs
+                         LPA_Gaussian.py, jax and fmmax).
+
+Outputs in the working directory (same names and keys as CDA_field.py):
+    CDA_3x3_predicted_fields.npz (or CDA_3x3_predicted_fields_no_self_image.npz),
+    ~19 GB at 8192 samples. The temporary memmap is the same size, so the
+    run needs about twice that much free disk space while saving.

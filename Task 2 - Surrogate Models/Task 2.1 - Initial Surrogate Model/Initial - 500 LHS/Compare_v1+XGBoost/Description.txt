@@ -1,0 +1,9 @@
+This file includes the comparison algorithm developed in Task 1 + a new XGBoost model. 
+
+
+Inputs expected in the working directory:
+    - batch_sweep_3x3matrix.zip / 
+    - batch_sweep_cache_3x3_matrix/,
+    - LPA_3x3_predicted_fields.npz
+
+Outputs: PNG figures + summary.txt in ./compare_xgboost_outputs/ 

@@ -1,0 +1,74 @@
+This code is based on compare_v5_no_CDA_LPA<->CDA_GNN.py!
+
+The real changes are two new optional per-node features, each behind its
+own flag: the isolated-pillar absorption A(d) and the coupled-dipole
+local field E_local. GNN_MAX_EPOCHS also goes from 600 to 700. Both
+flags are off in the saved file, so as saved the model is
+compare_v5_no_CDA_LPA<->CDA_GNN.py's with the higher epoch cap.
+Everything else (data loading, LPA/CDA sample matching, split, alpha_up
+fit on train_idx, the linearity check, 36-op augmentation and its
+consistency check, the pillar-position ground-truth check, inner split,
+residual PCA on inner_train_idx, the 4 edge hints, graph, layer sizes,
+the other training settings) is compare_v5_no_CDA_LPA<->CDA_GNN.py's,
+apart from comments. The reference field is still the CDA field.
+
+Changes in compare_v6_GNN.py compared to
+compare_v5_no_CDA_LPA<->CDA_GNN.py, in order of importance:
+
+--> TWO NEW OPTIONAL NODE FEATURES (5 -> 5 to 8 per node).
+
+         USE_ABSORPTION_FEATURE  = False   adds A(d)            +1 column
+         USE_LOCAL_FIELD_FEATURE = False   adds Re/Im E_local   +2 columns
+
+         before: [d, Re t, Im t, Re r, Im r]                  NF_DIM = 5
+         now:    [d, Re t, Im t, Re r, Im r,
+                  (A), (Re E_local, Im E_local)]              NF_DIM = 5 to 8
+
+       - A(d) = 1 - T(d) - R(d). T and R are the power transmittance and
+         reflectance from the same isolated-pillar solve as t and r
+         (solve_t_r() used to discard them), so A carries no coupling.
+         t_of_d_cache.npz now also stores T_grid and R_grid. A cache
+         without them is recomputed.
+       - E_local_i = e_inc + sum_{j != i} G_ij p_j: the field driving
+         pillar i from the incident wave and the other 8 pillars (and
+         their periodic images), without its own images (G's diagonal is
+         zeroed). p is CDA_physics.py's coupled dipole moment, the same p
+         compare_v5_LPA<->CDA_GNN.py used as a node feature. It is the
+         only node feature with explicit coupling, and it brings back
+         one 9 x 9 solve per row in every node_features() call.
+       - Only the node encoder's first layer grows (32 weights per extra
+         input). Parameters: 44,754 (both off), 44,786 (A), 44,818
+         (E_local), 44,850 (both), with n_modes = 9.
+
+     One forward pass, compared with compare_v5_no_CDA_LPA<->CDA_GNN.py:
+
+       9 diameters
+       -> node features (9 x 5..8)     [d, t, r, (A), (E_local)]    CHANGED (was 9 x 5)
+       -> edge hints (72 x 4)          [gap, product, t-al, r-al]   same
+       -> node encoder                 32 numbers per pillar        input 5 -> 5..8
+       -> 3 rounds of message passing  edge MLP input 73            same
+       -> concatenate in pillar order  9 x 32 = 288 numbers         same
+       -> head MLP                     9 complex PCA coefficients   same
+
+--> GNN_MAX_EPOCHS 600 -> 700. compare_v5_no_CDA_LPA<->CDA_GNN.py's 8192
+     run hit the cap (best epoch 550, stopped at 600 before patience
+     ran out). It is only the loop bound, so runs that early-stop are
+     unaffected.
+
+--> MINOR:
+       - CDA_physics.py is imported unconditionally, so it is needed even
+         with both flags off.
+       - OUT_DIR is now
+         {N_SAMPLES}_Outputs_Compare_v6_without_absorption_without_local_field_GNN.
+         It is set by hand, so change it along with the flags.
+
+Inputs expected in the working directory (same as
+compare_v5_no_CDA_LPA<->CDA_GNN.py, plus CDA_physics.py):
+    batch_sweep_3x3matrix.zip / batch_sweep_cache_3x3_matrix/
+    CDA_3x3_predicted_fields.npz  (the one made with CDA_field.py)
+    LPA_Gaussian.py  (for build_isolated_pillar_solver)
+    CDA_physics.py  (for coupling_matrix_um and solve_dipoles_batch)
+    t_of_d_cache.npz  -- optional; (re)written if missing/stale.
+
+Outputs: summary.txt in
+./{N_SAMPLES}_Outputs_Compare_v6_{with|without}_absorption_{with|without}_local_field_GNN/

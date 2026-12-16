@@ -1,0 +1,194 @@
+CDA_physics.py is the coupled-dipole approximation (CDA) module. It covers Steps 2 and 3
+of the CDA proposal. Step 1 is the coupling check in Checks/Checks_Before_v3.py, and
+Step 4 is CDA_field.py. It doesn't train or predict anything by itself. Other scripts
+import it:
+--> compare_v4_GNN.py, compare_v5_GNN.py, compare_v5_LPA<->CDA_GNN.py use
+    solve_dipoles_batch() to add each pillar's dipole moment p as a GNN node feature.
+--> CDA_field.py uses propagation_kernel() + field_at_points() to turn p into a predicted
+    up-monitor field for every Tidy3D sample.
+Running the file directly only runs a set of self-checks (see the end).
+
+
+The idea:
+The LPA assumes each pillar responds as if it were isolated, so it has no coupling
+between neighbouring pillars. The CDA models each of the 9 pillars as a point dipole with
+polarizability alpha_i. Each dipole is driven by the incident field, by the field radiated
+by every other dipole, and by the periodic copies of all pillars, including its own (see
+below). This gives a self-consistent linear system, solved separately for every sample:
+
+    p_i = alpha_i*E_inc + alpha_i * sum_{j != i} G_ij * p_j + alpha_i * G_self * p_i
+
+    ->  (I - A) p = b,   A_ij = alpha_i * G_xx(r_i - r_j)     i != j
+                         A_ii = alpha_i * G_xx(self-image sum)
+                         b_i  = alpha_i * E_inc
+
+The result is one complex dipole moment p_i per pillar, so 9 per sample.
+
+
+--> GEOMETRY. Taken from Tidy3D.py: 3x3 pillars, 225 nm pitch, 680 nm pillar height. The
+    mapping from pillar index to (x, y) position (_pos / PILLAR_ORDER_TRANSPOSED) is the
+    same as in the rest of the pipeline. Tidy3D uses periodic boundaries in x and y, so
+    the 3x3 cell repeats forever with period L = 3 x 225 = 675 nm. It is not an isolated
+    cluster of 9 pillars: a periodic copy of a different pillar can be only one pitch
+    away, as close as a real neighbour inside the cell. So G has to be a sum over all
+    image positions (see LATTICE SUM below).
+
+--> POLARIZABILITY (alpha_proxy). alpha(d) = t(d) - t(70 nm), built from the same
+    isolated-pillar t(d) used for the u-features. It is zero at the smallest diameter
+    and follows the same resonance as t(d). It only stands in for the shape of the
+    response. It is not in physical units (EPS0_PROXY = 1), and its overall complex scale
+    is left free here and fitted later against the Tidy3D data.
+
+--> GREEN'S FUNCTION (green_xx). The x-component of the field at displacement
+    (dx, dy, dz) from a unit x-oriented dipole:
+
+      G_xx = e^{ikr}/(4 pi) * [ k^2 (1 - nx^2)/r  +  (3 nx^2 - 1)(1/r^3 - ik/r^2) ]
+                                 far field (1/r)      near (1/r^3) + intermediate (1/r^2)
+
+    with r = sqrt(dx^2 + dy^2 + dz^2), nx = dx/r, k = 2 pi / wavelength. dz = 0 for the
+    pillar-pillar coupling, and dz = 0.59 um for propagation to the monitor (see below).
+    With dz = 0, (1 - nx^2) = ny^2, which gives the usual in-plane formula.
+    Sign convention: e^{-i omega t} time dependence with outgoing e^{+ikr}. Two Tidy3D
+    docs agree with this: the time-modulation tutorial, and the FAQ saying that a
+    negative k means a gain medium. This is strong evidence but not proof. If a Tidy3D
+    comparison ever comes out with the phase inverted, check this first.
+
+--> LATTICE SUM AND WHY THE FAR FIELD IS DROPPED (green_xx_lattice_sum).
+    G is summed over all image positions, truncated at +-n_rings copies of the
+    supercell in x and y. The images are arranged in square rings. Ring m sits at
+    r ~ m*L and holds about 8m images. The contribution of one whole ring is roughly the
+    number of images times the size of each term:
+      - Near field, 1/r^3:    8m x 1/m^3 ~ 1/m^2. The rings shrink fast and the sum
+                              converges, like sum 1/m^2.
+      - Intermediate, 1/r^2:  8m x 1/m^2 ~ 1/m. This behaves like the harmonic series
+                              and would diverge on its own. It converges only because
+                              the phase e^{ikr} varies around each ring and partly
+                              cancels. It settles by n_rings ~ 32-64.
+      - Far field, 1/r:       8m x 1/m ~ constant. Every ring contributes about the same
+                              amount however far out it is, and only its phase changes,
+                              so the running sum oscillates instead of settling.
+    The geometry also sits close to a Wood's anomaly, which makes this worse:
+    wavelength / L = 0.73, close to the 1/sqrt(2) = 0.707 at which the diagonal
+    diffraction order starts to propagate.
+
+    Tested with check_lattice_sum_convergence(), on the self term and on the pair 0-6
+    (whose nearest image is one pitch from pillar 0):
+      full formula:            both drift ~10% between n_rings = 64 and 128, no settling
+      near_field_only = True:  both settle by n_rings ~ 32-64, no drift at 128 / 256
+    So near_field_only = True is the default everywhere in the file. The coupling
+    matrix uses N_RINGS = 256, which is cheap and shrinks the leftover truncation error.
+
+    The far field is dropped from every term, including the direct term inside the
+    cell. A first attempt kept the full formula for the direct term and dropped the far
+    field only for the images. That was much worse. In the uniform-diameter check (all 9
+    pillars equal, so all 9 p should be equal), the spread went from 3.7% (full formula
+    everywhere) to 98.2%. The reason: corner, edge and centre pillars have 2, 3 and 4
+    neighbours at one pitch, and the far term at that distance depends strongly on
+    direction. Each pillar type therefore got a different mix of full and approximate
+    terms purely from geometry. Dropping the far term everywhere brings the spread down
+    to 0.01-0.11%.
+
+    The cost: at one pitch, the far term is exactly 0 for a neighbour along x (end-fire:
+    a dipole radiates nothing along its own axis). For a neighbour along y (broadside)
+    it is ~106% of the total. Coupling between horizontal neighbours should therefore be
+    close to correct, but coupling between vertical neighbours should not be trusted as
+    a number. A weak CDA result means "inconclusive", not "coupling does not help". The
+    proper fix would be an Ewald sum, which was not attempted.
+
+--> SELF-IMAGE TERM (include_self_image, default True). The diagonal A_ii couples each
+    pillar to its own periodic copies at the 675 nm supercell period. t(d) already
+    comes from a periodic solve, but at the single-pillar pitch (the LPA's
+    isolated-pillar solver). So alpha is not a "bare" polarizability, and it isn't
+    obvious that a second self-coupling should go on top. A global scale fit can't
+    undo it either, because it changes the shape of p_i = alpha_i E_inc /
+    (1 - alpha_i G_ii) and not just its size. So it was tested:
+      - __main__ ablation: on 3 random samples, True vs False changes p by 4.60%.
+      - CDA_comparison: running it without self_image makes the errors be either
+      the same or slightly worse. Obviously, a certain part of this is because of noise
+      but it seems safe to use include_self_image as True. 
+
+--> PROPAGATION TO THE MONITOR (propagation_kernel + field_at_points). The 9 dipole
+    moments describe the metasurface. They are not a field yet. The up monitor is at
+    z = 680 + 250 = 930 nm and the pillar centres are at z = 340 nm, so the field is
+    evaluated dz = 0.59 um above the dipoles. propagation_kernel() computes the
+    lattice-summed field K_i(x, y) once, at every monitor grid point, for a unit dipole
+    at pillar i. All images are included and near_field_only is applied as above. The
+    kernel depends only on the geometry and the grid, never on the diameters. The field
+    of each sample is then simply
+
+        E_x(x, y) = sum_i p_i K_i(x, y)
+
+    field_at_points() does this for all samples at once with one einsum. It is the same
+    split as coupling_matrix_um -> solve_dipoles_batch: build the geometry part once,
+    then combine it with each sample.
+    The kernel uses n_rings = 64 instead of 256 to save memory: a 68 x 68 grid at
+    n_rings = 64 already needs ~1.2 GB per pillar while the kernel is being built.
+    check_field_lattice_sum_convergence() shows that at dz = 0.59 um and 493.55 nm the
+    sum changes by ~0.01% between n_rings = 64 and 256. This was only checked at these
+    values, so re-run it if the wavelength or dz changes. CDA_field.py builds the
+    kernel in row chunks for its 384 x 384 grid.
+    The far field is dropped here as well, for the same convergence reason. The cost
+    is much bigger than for the coupling, though: at the monitor kr ~ 7.5, so directly
+    above a pillar the dropped far term is ~7x larger than the near + intermediate
+    terms that are kept. Whether this matters for the results has not been tested.
+
+--> SYMMETRY / AUGMENTATION. G_xx depends only on nx^2 and r, so it doesn't change when
+    dx or dy flips sign. Together with the periodicity, this makes the solve consistent
+    with the mirror flips and translations used for augmentation. A permuted diameter
+    matrix can be passed straight to solve_dipoles_batch() / cda_features(), and p comes
+    out permuted the same way, with no extra code.
+
+--> LIMITATION: Ex ONLY. Only the x-x component of the Green's function is kept, which
+    gives one complex p per pillar and a 9 x 9 system. This can't represent
+    cross-polarization: an x-dipole also radiates a y-field at off-axis positions
+    (G_xy). It doesn't predict Ey or the down monitor either, since there is no dipole
+    system built from r(d). The vector version (18 x 18, p as a 2-vector per pillar) is
+    in Task 2.5 - CDA_v2.
+
+
+Functions:
+    meant to be called from outside:
+        solve_dipoles_batch()   (n, 9) diameters -> (n, 9) complex p
+        cda_features()          the same, returned as (n, 18) real [Re p, Im p]
+        propagation_kernel()    grid x, y -> (9, Nx, Ny) kernel at height dz
+        field_at_points()       (n, 9) p + kernel -> (n, Nx, Ny) E_x
+    building blocks:
+        pillar_positions_um()   (9, 2) pillar centres in um, computed once at import
+        alpha_proxy()           alpha(d) = t(d) - t(70 nm)
+        green_xx()              G_xx for any displacement(s), optional dz
+        green_xx_lattice_sum()  green_xx summed over the (2*n_rings + 1)^2 image copies
+        coupling_matrix_um()    the 9 x 9 G: 72 off-diagonal pairs + 1 shared self term
+                                = 73 lattice sums. Geometry only, rebuilt on every call
+                                to solve_dipoles_batch().
+    diagnostics, run by hand:
+        check_lattice_sum_convergence()        running sums vs n_rings, in-plane
+        check_field_lattice_sum_convergence()  the same at the monitor height
+    __main__ only:
+        load_real_t_of_d()      loads the real t(d) (see Inputs)
+
+
+Self-checks when the file is run directly (wavelength 493.55 nm):
+1. Lattice-sum convergence for the self term and the pair 0-6, n_rings = 4 ... 256.
+2. Uniform-diameter check: all 9 pillars at 120 nm. Every pillar is then equivalent, so
+   all 9 p should be equal. Prints PASS, or WARN with the relative spread. A small
+   spread that shrinks as n_rings grows is truncation error, not a bug.
+3. Green's-function symmetry: unchanged under an x flip and under a y flip, and the
+   horizontal neighbour must differ from the vertical one (x-polarization breaks that
+   symmetry).
+4. Batch solve on 3 random samples, plus the self-image ablation (% change in p).
+5. Field convergence at the monitor height, at the midpoint between pillars rather
+   than on a pillar. Then a demo propagation on a 15 x 15 grid over one supercell.
+Ends with "All checks passed cleanly." or "Ran to completion; see WARN/FAIL lines above."
+
+
+Inputs expected in the working directory (only for running it directly; importing it
+needs only numpy):
+    t_of_d_cache.npz  -- optional, read only (never written). Used if it was built on
+                         the same grid (11 diameters, 70-170 nm) and contains r_grid.
+    LPA_Gaussian.py   -- only needed if the cache is missing or doesn't match. t(d) is
+                         then rebuilt with build_isolated_pillar_solver() (needs jax +
+                         fmmax).
+    t(d) is built the same way as in the XGBoost/GNN scripts: cubic interpolation of Re
+    and Im over the 11 diameters, with d clipped to 70-170 nm.
+
+Outputs: none. It only prints to the console.

@@ -1,0 +1,25 @@
+Checks whether adding the CDA field to the LPA reference leaves a Tidy3D residual
+that PCA can compress better than the residual left by LPA alone.
+
+What CDA_comparison.py does:
+1. Loads N_SAMPLES (1024) Tidy3D samples: the 9 pillar diameters and the
+   complex Ex field at the up monitor.
+2. Matches each sample to its LPA field, regrids it onto the Tidy3D grid, scales it
+   by one global complex factor alpha, and crops everything to the LPA window.
+3. Splits the samples 80/20 into train/validation, fits PCA (99.5% variance) on the
+   training residuals, and reports the number of components and the mean
+   reconstruction error on the validation samples.
+4. Repeats step 3 for four references:
+   - LPA only
+   - LPA+CDA: CDA's scale fitted on what alpha*LPA leaves behind
+   - LPA+CDA (joint fit): both scales fitted together against Tidy3D
+   - CDA only: no LPA
+5. Prints a summary of the four errors (lower = better).
+
+Inputs expected in the working directory:
+    - batch_sweep_3x3matrix.zip / batch_sweep_cache_3x3_matrix/
+    - LPA_3x3_predicted_fields.npz
+    - CDA_3x3_predicted_fields.npz (from CDA/CDA_field.py; if it's missing, only the
+      LPA-only part runs)
+
+Outputs: printed to the terminal only, no files are saved.

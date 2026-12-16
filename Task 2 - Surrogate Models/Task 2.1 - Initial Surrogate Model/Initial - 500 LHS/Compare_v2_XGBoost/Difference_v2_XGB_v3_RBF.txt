@@ -1,0 +1,21 @@
+This code is based on compare_v3_RBF.py!
+
+Changes vs v3_RBF, in order of importance:
+
+--> Moved from RBF to XGBoost.
+
+--> Trimmed to just the learning-curve result from Figure 7. 
+
+--> Everything except what's needed to produce Figure 7 (validation error vs.
+base training-set size, XGBoost(u) surrogate, grouped CV, symmetry-augmented)
+has been removed: the null test, augmentation consistency check, design
+quality check, ridge/RBF model comparison, per-mode plot, field maps,
+and ARD diagnostic.
+
+Inputs expected in the working directory:
+    - batch_sweep_3x3matrix.zip / 
+    - batch_sweep_cache_3x3_matrix/,
+    - LPA_3x3_predicted_fields.npz
+    - LPA.py (for build_isolated_pillar_solver)
+
+Outputs: fig7_learning_curve.png + summary.txt in ./compare_v2_xgboost_outputs/

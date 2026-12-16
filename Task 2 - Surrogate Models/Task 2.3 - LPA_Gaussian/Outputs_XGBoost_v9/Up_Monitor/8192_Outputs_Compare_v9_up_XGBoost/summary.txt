@@ -1,0 +1,69 @@
+alpha_up = -19.99-20.29j
+Cropped grids: up 67x67, samples = 8192
+Split: 6554 train / 1638 val
+
+=== NULL TEST: u-features -> LPA field (must be ~0%) ===
+LPA PCA components (99.5% of variance): 5
+u-feature dim: 36 (Re/Im t x9, Re/Im r x9)
+Null-test val error (linear, u -> LPA field): 0.000%
+PCA truncation floor (true coeffs): 0.000%
+NULL TEST PASSED: pipeline is consistent; LPA is linear in u-features as expected.
+
+=== AUGMENTATION CONSISTENCY CHECK ===
+  op 'e_t01': mean rel error = 0.49%
+  op 'e_t02': mean rel error = 0.63%
+  op 'e_t10': mean rel error = 0.61%
+  op 'e_t11': mean rel error = 0.85%
+  op 'e_t12': mean rel error = 0.96%
+  op 'e_t20': mean rel error = 0.80%
+  op 'e_t21': mean rel error = 1.00%
+  op 'e_t22': mean rel error = 1.10%
+  op 'mx_t00': mean rel error = 0.00%
+  op 'mx_t01': mean rel error = 0.48%
+  op 'mx_t02': mean rel error = 0.63%
+  op 'mx_t10': mean rel error = 0.61%
+  op 'mx_t11': mean rel error = 0.84%
+  op 'mx_t12': mean rel error = 0.96%
+  op 'mx_t20': mean rel error = 0.80%
+  op 'mx_t21': mean rel error = 1.00%
+  op 'mx_t22': mean rel error = 1.10%
+  op 'my_t00': mean rel error = 0.00%
+  op 'my_t01': mean rel error = 0.49%
+  op 'my_t02': mean rel error = 0.63%
+  op 'my_t10': mean rel error = 0.62%
+  op 'my_t11': mean rel error = 0.85%
+  op 'my_t12': mean rel error = 0.96%
+  op 'my_t20': mean rel error = 0.81%
+  op 'my_t21': mean rel error = 1.01%
+  op 'my_t22': mean rel error = 1.11%
+  op 'c2_t00': mean rel error = 0.00%
+  op 'c2_t01': mean rel error = 0.48%
+  op 'c2_t02': mean rel error = 0.63%
+  op 'c2_t10': mean rel error = 0.62%
+  op 'c2_t11': mean rel error = 0.85%
+  op 'c2_t12': mean rel error = 0.96%
+  op 'c2_t20': mean rel error = 0.81%
+  op 'c2_t21': mean rel error = 1.01%
+  op 'c2_t22': mean rel error = 1.11%
+Augmentation check passed
+
+=== RESIDUAL PCA ===
+Residual PCA components (99.5%): 9
+Known-coefficient ceiling (best any surrogate can do): 1.29%
+Augmented training set: 6554 -> 235944 samples (x36)
+  (6554 independent groups for CV purposes, not 235944 independent rows)
+Feature dims: d-space 9, u-space 36, u+d 45, u+d+coupling 69, u+d+coupling-wrapped 81, u+d+coupling-wrapped+severity 117, t-only 18
+
+=== FITTING SURROGATES (per-mode, grouped CV) ===
+  XGBoost (u+d+coupling-wrapped+severity) hyperparams: max_depth in [9, 9], n_estimators in [1200, 1200], lr in [0.02, 0.02], reg_alpha in [1.0e-07, 1.0e+02] across 9 modes
+    NOTE: XGBoost (u+d+coupling-wrapped+severity) hit the edge of the max_depth grid for at least one mode -- consider widening it.
+    NOTE: XGBoost (u+d+coupling-wrapped+severity) hit the edge of the reg_alpha grid for at least one mode -- consider widening it.
+
+=== VALIDATION RESULTS (field-level error, v1 metric, up monitor only) ===
+                         Model | mean err % |  median %
+-------------------------------------------------------
+XGBoost (u+d+coupling-wrapped+severity) |     20.91% |    19.71%
+                  Predict mean |    100.00% |   100.00%
+-------------------------------------------------------
+              Ceiling (true C) |      1.29% |     1.16%
+(100% == predicting the training mean)

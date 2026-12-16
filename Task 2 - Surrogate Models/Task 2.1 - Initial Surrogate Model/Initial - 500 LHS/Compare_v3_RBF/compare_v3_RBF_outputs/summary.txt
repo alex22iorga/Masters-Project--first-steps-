@@ -1,0 +1,68 @@
+alpha_up = -18.21-21.66j, alpha_down = -26.7-2.961j
+Cropped grids: up 67x67, down 67x67, samples = 500
+t(d) phase span over [70.0, 170.0] nm: 0.95 x 2pi
+r(d) phase span over [70.0, 170.0] nm: 1.86 x 2pi
+Design check: per-axis gap coefficient-of-variation = 0.413 (i.i.d.-random reference: mean 0.998, range [0.962, 1.048] over 200 synthetic draws)
+  -> real design sits at the 0th percentile of the i.i.d.-random distribution (lower percentile = more stratified/LHS-like). THIS is the decisive metric.
+Design check (secondary, weaker signal at p=9 dims): mean nearest-neighbor distance (axis-normalized) = 0.5182 (i.i.d.-random reference: mean 0.4874, range [0.4700, 0.4997])
+  -> real design sits at the 100th percentile. Reported for context only.
+  VERDICT: existing design already shows per-axis stratification structure.
+Split: 400 train / 100 val
+
+=== NULL TEST: u-features -> LPA field (must be ~0%) ===
+LPA PCA components (99.5% of COMBINED up+down variance): 12
+u-feature dim: 36 (Re/Im t x9, Re/Im r x9)
+Null-test val error (linear, u -> LPA field): 6.922%  [combined]
+  up monitor (depends on t):   0.091%  (basis floor: 0.091%)
+  down monitor (depends on r): 38.333%  (basis floor: 38.333%)
+PCA truncation floor (true coeffs, combined): 6.922%
+NULL TEST PASSED (per-monitor): pipeline is consistent; LPA is linear in u-features as expected.
+
+=== AUGMENTATION CONSISTENCY CHECK (up-monitor slice only) ===
+  op 'mx': mean rel error = 0.04%
+  op 'my': mean rel error = 0.05%
+  op 'c2': mean rel error = 0.04%
+Augmentation check passed (up-monitor slice).
+
+=== RESIDUAL PCA ===
+Residual PCA components (99.5%): 21
+Known-coefficient ceiling (best any surrogate can do): 4.96%
+Augmented training set: 400 -> 1600 samples (x4)
+  (400 independent groups for CV purposes, not 1600 independent rows)
+Feature dims: d-space 9, u-space 36, u-quadratic 702
+
+=== FITTING SURROGATES (per-mode, grouped CV) ===
+
+=== VALIDATION RESULTS (field-level error, v1 metric) ===
+           Model | mean err % |  median % |    up % |  down %
+---------------------------------------------------------------
+      Linear (d) |     88.28% |    90.79% |   87.7% |   91.4%
+         RBF (d) |     72.56% |    71.92% |   64.1% |   91.8%
+      Linear (u) |     72.79% |    72.47% |   65.3% |   89.4%
+  Quad ridge (u) |     55.48% |    53.70% |   43.2% |   79.1%
+         RBF (u) |     51.34% |    48.80% |   40.7% |   71.7%
+    Predict mean |    100.00% |   100.00% |  100.0% |  100.0%
+---------------------------------------------------------------
+Ceiling (true C) |      4.96% |     4.04% |    1.1% |    8.9%
+(100% == predicting the training mean; v1 scored Linear 89.4 / RBF 86.7 / MLP 98.3 on this metric)
+(up/down columns isolate whether a feature set can represent EACH monitor's physics)
+(CV used to select hyperparameters above is GROUPED by original sample -- see section 5b -- so these numbers should not benefit from the augmentation-leak that inflated earlier ungrouped runs)
+
+=== ARD LENGTHSCALE DIAGNOSTIC ===
+  d-space (9 dims): CV err 0.856, lengthscales (standardized units):
+    [1.84 2.25 1.83 2.12 0.82 2.11 1.83 2.24 1.83]
+    interpretation: >>1 per-dim = input ignored; <<1 = sub-sample-spacing wiggle (unresolvable)
+  u-space (36 dims): CV err 0.730, lengthscales (standardized units):
+    [3.91 4.27 3.91 5.72 5.23 5.73 3.93 4.3  3.93 4.22 5.18 4.22 3.78 3.85 3.78 4.21 5.19 4.21 5.44 8.46 5.44 5.56 4.84
+ 5.57 5.43 8.24 5.43 5.85 4.31 5.85 7.29 6.91 7.29 5.87 4.32 5.87]
+    interpretation: >>1 per-dim = input ignored; <<1 = sub-sample-spacing wiggle (unresolvable)
+
+Learning curve (up-monitor / down-monitor RBF(u) error vs base training-set size, grouped CV):
+  n_sub=  80 (x4 aug =  320): up  58.3%   down  86.7%   (basis: 21 comps)
+  n_sub= 120 (x4 aug =  480): up  52.2%   down  82.4%   (basis: 21 comps)
+  n_sub= 160 (x4 aug =  640): up  48.1%   down  77.8%   (basis: 21 comps)
+  n_sub= 240 (x4 aug =  960): up  43.5%   down  74.5%   (basis: 21 comps)
+  n_sub= 320 (x4 aug = 1280): up  41.8%   down  73.4%   (basis: 21 comps)
+  n_sub= 400 (x4 aug = 1600): up  40.5%   down  71.4%   (basis: 21 comps)
+Local log-log slope near n=400: -0.15 (near 0 = plateaued; more negative = still improving with data)
+  -> close to flat at the largest available n: more samples of the SAME kind may show diminishing returns; the remaining gap looks more like a representation/architecture limit than a raw sample-count limit.

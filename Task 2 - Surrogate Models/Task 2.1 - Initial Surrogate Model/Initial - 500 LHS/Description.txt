@@ -1,0 +1,19 @@
+This folder is a direct continuation of Task 1. 
+It contains the first versions of the surrogate models based on RBF and XGBoost, trained on 500 LHS samples.
+
+--> "LPA.py" / "Tidy3D.py": Core solver code carried over from Task 1 (LPA propagation model, Tidy3D/FMM isolated-pillar solver).
+
+--> "500_LHS_Tidy3D_Sim": The 500 LHS Tidy3D simulation sweep (raw data + cache) used as training data for every comparison below.
+
+--> "Compare_v1+XGBoost": Task 1's comparison pipeline + a new XGBoost model, trained on raw pillar diameters (d-space).
+
+--> "Compare_v2_RBF": Reworks v1 around physics-derived u-space features (t(d)/r(d) from the isolated-pillar solve) instead of 
+raw diameters, with per-mode fitting, symmetry augmentation, and diagnostic checks (null test, design-quality check, learning curve).
+
+--> "Compare_v2_XGBoost": Ports the u-space feature approach to XGBoost, trimmed down to just the learning-curve result.
+
+--> "Compare_v3_RBF": Same as v2_RBF, but fixes cross-validation to split by original sample group instead of by row (grouped CV), 
+so augmented copies of a sample can't leak across folds.
+
+--> "Compare_v3_XGBoost": Same as v2_XGBoost, with per-mode fitting/CV (fairness fix) and 
+a paired n_estimators/learning_rate grid + added stochastic regularization.

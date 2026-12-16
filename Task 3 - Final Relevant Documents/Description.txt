@@ -1,0 +1,27 @@
+This folder holds the final pipeline: everything needed to go from the Tidy3D simulations
+to a trained GNN surrogate, plus the two tests run on it. Each script is a copy of its
+latest version from the earlier tasks (Tidy3D.py from Task 2.1, LPA_Gaussian.py from Task
+2.3, Checks_Before_v3.py from Task 2.4, the rest from Task 2.5).
+
+Order:
+1. Tidy3D.py: draws Sobol samples of the 9 pillar diameters, simulates them on the Tidy3D
+   cloud and zips the results into batch_sweep_3x3matrix.zip. Already done: the 8192
+   samples are in Tidy3D_Data/.
+2. LPA_Gaussian.py: computes the LPA field for every sample and writes
+   LPA_3x3_predicted_fields.npz (~39 GB). Only step 3 reads this file, but the other
+   scripts also use LPA_Gaussian.py's single-pillar solver to get t(d).
+3. Checks_Before_v3.py: the checks to run before any GNN code, on 1024
+   samples. Needs the LPA file from step 2. Writes 1024_Outputs_Checks_Before/.
+4. CDA_field_v2.py: computes the cross-polarized CDA field for every sample and writes
+   CDA_3x3_predicted_fields.npz (~19 GB). It imports CDA_physics_v2.py, which can also be
+   run on its own for a set of self-checks.
+5. compare_v12_GNN.py: trains the GNN to predict the part of the Tidy3D field that
+   alpha*CDA misses, using the CDA file from step 4. Writes 8192_Outputs_Compare_v12_GNN/,
+   with the trained model in gnn_model/.
+6. After step 5, in either order:
+   - Inverse_Design.py: checks whether the trained surrogate, given only a validation
+     design's Tidy3D field, can pick out that design's 9 diameters from all 8192 designs.
+     Writes to 8192_Outputs_Compare_v12_GNN/inverse_design/.
+   - Error_Average.py: checks whether averaging the validation predictions of several
+     saved runs beats each run alone. Needs at least two runs with the same validation
+     split; list their output folders in RUNS.

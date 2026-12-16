@@ -1,0 +1,172 @@
+This code is based on compare_v6_RBF.py and compare_v9_up_XGBoost.py!
+
+Sections 1-8 are aligned with compare_v9_up_XGBoost.py, and sections 9
+onward with compare_v6_RBF.py. In other words, compare_v7_RBF.py is
+compare_v6_RBF.py with the changes that compare_v9_up_XGBoost.py made to
+compare_v8_XGBoost.py (see Difference_v9_up_XGB_v8_XGB.txt) carried over,
+plus a rewrite of rbf_fit_predict() so that the 36x-augmented training
+set fits in memory.
+
+  - Sections 1-8 (Tidy3D/LPA loading, regrid/alpha-scale/crop, t(d)/r(d)
+    and u_features(), train/val split, augmentation machinery,
+    grouped_folds(), coupling/severity features in 5c, NULL TEST,
+    augmentation consistency check, residual PCA, the augmented training
+    set and the feature sets) are compare_v9_up_XGBoost.py's code. The
+    only differences are comments that now say RBF instead of XGBoost and
+    the savefig() helper kept from compare_v6_RBF.py. Same up-monitor-only
+    pipeline, seed, train_idx/val_idx, residual-PCA basis, field-level
+    error metric, feature sets and LPA file (alpha_up and the ceiling
+    match at 8192, the only sample size this script was run at), so its
+    validation errors are directly comparable with
+    compare_v9_up_XGBoost.py's.
+
+  - Sections 9 onward (RBF model, hyperparameter grids, fits, results
+    table) are compare_v6_RBF.py's: the same per-mode isotropic-RBF ridge
+    with max_centers = 1500 kernel centers, the same ELLS (10 values) and
+    LAMBDAS (11 values) grids and the same grouped 5-fold CV. What changed
+    is how rbf_fit_predict() computes it, and which models are fitted.
+
+What compare_v9_up_XGBoost.py added to compare_v8_XGBoost.py, and what
+happened to it here:
+
+  36-op augmentation (point group x translations)  carried over unchanged
+  u+d+coupling-wrapped and +severity feature sets  carried over unchanged
+  solver module LPA_new -> LPA_Gaussian            carried over
+  checkpointing of the XGBoost CV and refit        no counterpart
+  MultiOutputRegressor n_jobs -1 -> 6              not applicable
+
+
+Changes in compare_v7_RBF.py compared to compare_v6_RBF.py, in order of
+importance within each half:
+
+
+SECTIONS 1-8: NOW THE SAME AS compare_v9_up_XGBoost.py
+
+--> AUGMENTATION GROUP EXPANDED FROM 4 OPS TO THE FULL 36-OP POINT-GROUP x
+     TRANSLATION SYMMETRY (x4 -> x36 training-set multiplier).
+     compare_v6_RBF.py's AUG_OPS was the 4 point-group ops ["e", "mx",
+     "my", "c2"] (mirror/rotate the 3x3 cell about its own center). This
+     version treats the 3x3 cell as one tile of the infinite periodic
+     lattice that Tidy3D and LPA simulate, and augments with every
+     point-op x lattice-translation combination: AUG_OPS is built as
+     f"{p}_t{sr}{sc}" for p in POINT_OPS (same 4 ops) and (sr, sc) in the
+     9 translations (0-2 pillar pitches in each direction), 4 x 9 = 36
+     ops. The old 4 ops are the *_t00 subset. This required:
+       - _parse_op(op): new helper, splits "mx_t12" -> ("mx", 1, 2).
+       - diam_perm(op): now translates a pillar's position first (mod 3),
+         then applies the point-op to the translated position. Also gained
+         an explicit `else: raise KeyError(op)`; before, an unknown op
+         failed with an UnboundLocalError on rs/cs.
+       - periodic_shift(): new. Shifts a complex field by (shift_x,
+         shift_y) with wrap-around, through RegularGridInterpolator (the
+         Tidy3D mesh is non-uniform, so an FFT shift would be wrong). It
+         wraps on the true lattice period LATTICE_PERIOD_UM =
+         3*PITCH_NM/1000, not on x[-1]-x[0], which crop_to_bounds makes
+         slightly shorter than the period.
+       - field_op(field2d, op, x, y): gained the grid coordinates; after
+         the flip it calls periodic_shift() if (sr, sc) != (0, 0). Both
+         call sites, the augmentation consistency check (section 7) and
+         the augmented training-set builder (end of section 8), now pass
+         x_coords_up/y_coords_up.
+       - PITCH_NM moved from section 5c to the top of section 5, next to
+         the new LATTICE_PERIOD_UM, because periodic_shift() needs it
+         earlier; its comment changed from "must match LPA_new.py's
+         `pitch`" to "must match LPA's `pitch`".
+       - `del aug_d, aug_up, aug_group` right after the training set is
+         built, which matters more now that those lists hold 9x as many
+         augmented copies.
+     AUG_OPS[0] is still the true identity ("e_t00"), which the
+     consistency check relies on via AUG_OPS[1:]. At N_SAMPLES = 8192 the
+     training set grows from 6554 to 235,944 rows (was 26,216); grouped CV
+     still sees 6554 independent groups. The consistency check now tests
+     35 ops instead of 3 and passes: the 3 pure flips (*_t00) are exact
+     (0.00%) and the translated ops come out at 0.48-1.11% (tolerance
+     5%), which fits the interpolation in periodic_shift(): a flip maps
+     grid points onto grid points, a translation does not.
+
+--> TWO NEW FEATURE SETS, both extending u+d+coupling (same code as
+     compare_v9_up_XGBoost.py):
+       - u+d+coupling-wrapped (Xudcw_train/Xudcw_val, 81 columns):
+         identical to u+d+coupling, but coupling_features() uses the new
+         neighbor_pairs_wrapped() (18 toroidally adjacent pairs: col 2 <->
+         col 0 and row 2 <-> row 0 also count, since Tidy3D/LPA impose
+         periodic boundaries) instead of neighbor_pairs() (12 pairs, open
+         grid only).
+       - u+d+coupling-wrapped+severity (Xudcws_train/Xudcws_val, 117
+         columns): adds the new severity_features(), an alignment score
+         |A+B|/(|A|+|B|) from both t(d) and r(d) for each of the 18
+         wrapped pairs. It is 1 when a pair is well aligned in the complex
+         plane and 0 when antipodal with equal magnitude, the case where
+         LPA_Gaussian's blend passes near zero amplitude and its phase
+         becomes hypersensitive (see LPA_models/Summary.txt).
+     The "Feature dims" log line reports both. For the RBF these columns
+     are standardized like the others and enter one isotropic kernel with
+     a single lengthscale per mode, so each of the 48 new columns (69 ->
+     117) counts as much in the kernel distance as each old one. (XGBoost
+     can leave an unhelpful column unused; the isotropic RBF can't.)
+
+--> SOLVER MODULE SWAPPED: LPA_new -> LPA_Gaussian. The swap by itself
+     changes no numbers: build_isolated_pillar_solver() is identical in
+     the two modules (LPA_Gaussian.py only adds gaussian_rolloff_filter()
+     inside propagate_to_monitors(), which this script doesn't use), so
+     t(d), r(d) and t_of_d_cache.npz are the same with either. What
+     changes is the LPA_3x3_predicted_fields.npz the script expects next
+     to it: the one made with LPA_Gaussian.py, whose stitched near field
+     is smoothed before propagation. The summaries fit that: at 8192,
+     alpha_up is -19.99-20.29j here and -19.98-20.29j in
+     compare_v6_RBF.py's run (the last printed digit differs), and equals
+     compare_v9_up_XGBoost.py's, while the ceiling is 1.29% in all three.
+     So the residual target moved very slightly between the two RBF
+     scripts, and is the same as compare_v9_up_XGBoost.py's.
+
+
+SECTIONS 9 ONWARD: THE RBF FROM compare_v6_RBF.py, WITH THESE CHANGES
+
+--> rbf_fit_predict() RESTRUCTURED SO x36 FITS IN MEMORY. Same model and
+     the same hyperparameter selection; only the order of the work
+     changes.
+       - Before: the function precomputed and kept every fold's training
+         and held-out kernel matrices for every lengthscale, plus the
+         full-training and validation kernels for every lengthscale, and
+         then, per mode, looped ell -> lambda -> fold, rebuilding
+         Phi^T Phi each time. At 36x (8192 samples) one fold's training
+         kernel alone is ~189,000 x 1500 values (~2.3 GB), and the whole
+         cache ~170 GB.
+       - Now: the loops run fold -> ell -> lambda with all 9 modes solved
+         together. The new rbf_normal_eqs() builds Phi^T Phi and Phi^T C
+         in blocks of RBF_ROW_CHUNK = 20000 rows, so a full training
+         kernel never exists; the only kernel kept is the current fold's
+         held-out one. Phi^T Phi depends only on (fold, ell), so it is
+         built 50 times instead of 4,950 (9 modes x 10 ells x 11 lambdas
+         x 5 folds), and each lambda is one linear solve with the 9 modes
+         as right-hand sides. Phi is real and C complex, so Phi^T C is
+         formed from C.real and C.imag separately rather than casting
+         each kernel block to complex.
+       - The held-out errors go into fold_err[fold, ell, lambda, mode];
+         per mode, (ell, lambda) is the argmin of their fold mean, which
+         takes the first minimum in the same order as the old nested
+         `if m < best` loop.
+       - The final fit builds one Gram matrix per distinct winning ell,
+         instead of kernels for all 10.
+       - Unchanged: the per-mode CV error (relative norm on the held-out
+         fold, averaged over folds), centers drawn from train-fold rows
+         only, the same RNG order for the center draws, the grids and the
+         grouped folds. So it computes the same hyperparameters and
+         predictions as before, up to floating-point rounding.
+     Console progress is now one line per CV fold (with ETA) and one per
+     mode with its chosen (ell, lambda).
+
+Not carried over from compare_v9_up_XGBoost.py:
+  - Checkpointing. rbf_fit_predict() has none, so an interrupted run
+    starts over.
+  - MultiOutputRegressor n_jobs -1 -> 6: there is no XGBoost here.
+
+
+Inputs expected in the working directory (same as compare_v6_RBF.py,
+except the solver module):
+    batch_sweep_3x3matrix.zip / batch_sweep_cache_3x3_matrix/
+    LPA_3x3_predicted_fields.npz  (the one made with LPA_Gaussian.py)
+    LPA_Gaussian.py  (for build_isolated_pillar_solver)
+    t_of_d_cache.npz  -- optional; (re)written if missing/stale.
+
+Outputs: summary.txt in ./{N_SAMPLES}_Outputs_Compare_v7_RBF/

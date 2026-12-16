@@ -1,0 +1,4 @@
+This folder contains 3 .py files:
+--> "Tidy3D.py" is used to create the Sobol sampled 3x3 structures
+--> "LPA.py" is the original LPA code from Task 1
+--> "LPA_new.py" is the new LPA code done to avoid the RAM problems

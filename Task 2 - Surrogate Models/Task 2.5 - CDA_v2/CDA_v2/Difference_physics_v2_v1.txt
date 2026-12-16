@@ -1,0 +1,101 @@
+This code is based on CDA_physics.py!
+
+The one real change is cross-polarization. Each pillar's dipole is now a
+2-vector (p_x, p_y) instead of one complex p, and the pillars couple
+through the off-diagonal Green's function G_xy as well as G_xx.
+CDA_physics.py kept only G_xx, so an x-dipole could not radiate a y-field
+at off-axis positions (the "LIMITATION: Ex ONLY" section of
+CDA_physics_Description.txt). The propagated field is still E_x at the up
+monitor only, but p_y now contributes to it.
+Everything else (geometry and the pillar-index convention, alpha(d) =
+t(d) - t(70 nm), near_field_only on every term, N_RINGS = 256, the
+self-image term, the monitor height dz = 0.59 um and the kernel's
+n_rings = 64, load_real_t_of_d(), both convergence diagnostics) is
+CDA_physics.py's.
+
+Changes in CDA_physics_v2.py compared to CDA_physics.py, in order of
+importance:
+
+--> NEW GREEN'S FUNCTION COMPONENT, green_xy(). The x-field at
+     displacement (dx, dy, dz) from a unit y-oriented dipole: the a = x,
+     b = y case of the same dyadic Green's function that green_xx is the
+     a = b = x case of.
+
+         G_xy = e^{ikr}/(4 pi) * nx ny * [ 3 (1/r^3 - ik/r^2)  -  k^2/r ]
+                                           near + intermediate     far
+
+       - G_yx = G_xy exactly, and G_yy(dx, dy) = G_xx(dy, dx), so no
+         separate green_yx or green_yy is needed.
+       - near_field_only drops the far term, as for G_xx. G_xy has the
+         same 1/r^3, 1/r^2, 1/r terms, so the same convergence argument
+         applies. green_xy_lattice_sum() sums it over the images. The two
+         convergence diagnostics still check G_xx only.
+       - nx ny = 0 for a displacement along x or y, and in the lattice sum
+         mirror-image pairs of images cancel. So G_xy is exactly 0 for the
+         self term and for every pair in the same row or column. Only
+         diagonal pairs couple x to y.
+
+--> 18 x 18 VECTOR SOLVE (was 9 x 9), with p = [p_x_1..9, p_y_1..9]:
+
+         (I - A) p = b,   A = alpha * [[G_xx, G_xy],
+                                       [G_xy, G_yy]]
+                          b = [alpha * E_inc (x-rows),  0 (y-rows)]
+
+       - The same alpha_i is used for the x- and y-rows of pillar i. A
+         circular pillar at normal incidence has alpha_yy = alpha_xx, so
+         no new t(d)-like input is needed.
+       - E_inc is x-polarized, so p_y is never driven directly. It comes
+         only from G_xy coupling to the x-dipoles.
+       - coupling_matrix_um() returns (Gxx, Gxy, Gyy) instead of one G.
+         Gxx and Gxy are symmetric in (i, j), so only the 36 pairs i < j
+         are summed, and Gyy is Gxx re-indexed with x and y swapped
+         (_XY_SWAP_PERM). That is 74 lattice sums for three matrices,
+         against 73 for the one G before.
+       - solve_dipoles_batch() returns (n, 18) instead of (n, 9), and
+         cda_features() returns (n, 36) [Re p_x, Re p_y, Im p_x, Im p_y]
+         instead of (n, 18). Code written for the (n, 9) p has to be
+         updated.
+
+--> AUGMENTATION: p_y FLIPS SIGN UNDER mx AND my. G_xx is even under a
+     single-axis mirror, but G_xy is odd (nx ny changes sign). Both are
+     even under c2, and translations are unaffected.
+       - A fresh solve on a permuted diameter matrix is still exact, so
+         scripts that re-solve need nothing new.
+       - Relabelling an existing p is no longer enough. Under mx or my,
+         p_x is the relabelled p_x, but p_y is MINUS the relabelled p_y.
+         CDA_physics_Description.txt's "p comes out permuted the same
+         way, with no extra code" still holds for p_x, but for p_y only
+         under e and c2.
+       - New dipole_mirror_signs(point_op) gives (sign_x, sign_y):
+         (1, 1) for 'e' and 'c2', (1, -1) for 'mx' and 'my'. It is a
+         lookup table for that relabelling, not part of the solve.
+
+--> PROPAGATION INCLUDES p_y.
+       - propagation_kernel() returns (kernel_xx, kernel_xy), each
+         (9, Nx, Ny): the lattice-summed E_x from a unit x-dipole and from
+         a unit y-dipole at each pillar. That is twice the Green's-function
+         work per pillar.
+       - field_at_points() takes the (n, 18) p and the kernel pair:
+
+             E_x(x, y) = sum_i p_x,i K_xx,i(x, y) + sum_i p_y,i K_xy,i(x, y)
+
+         The output is unchanged: (n, Nx, Ny) complex E_x. E_y is still
+         not computed.
+
+--> NEW SELF-CHECKS in __main__:
+       - Uniform diameters: all 9 p_y must be ~0 (max |p_y| / |p_x| below
+         1e-6). The uniform array is symmetric under y -> -y, which forces
+         p_y = 0. The equal-p check now compares p_x only.
+       - G_xy: the self term and the (pitch, 0) and (0, pitch) pairs are
+         ~0, the (pitch, pitch) pair is not, and G_xy is odd under mx and
+         my and even under c2.
+       - Augmentation parity on 3 random samples, for mx and for my: p_x
+         equals the plain relabel, p_y does not, and p_y equals -1 times
+         the relabel.
+
+Inputs expected in the working directory (same as CDA_physics.py; only
+for running it directly, importing it needs only numpy):
+    t_of_d_cache.npz  -- optional, read only.
+    LPA_Gaussian.py   -- only if the cache is missing or doesn't match.
+
+Outputs: none. It only prints to the console.

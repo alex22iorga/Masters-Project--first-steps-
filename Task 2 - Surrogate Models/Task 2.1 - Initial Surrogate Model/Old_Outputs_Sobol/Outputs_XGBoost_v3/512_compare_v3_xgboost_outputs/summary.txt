@@ -1,0 +1,17 @@
+alpha_up = -19.86-20.24j, alpha_down = -29.34+1.032j
+Cropped grids: up 67x67, down 67x67, samples = 512
+Split: 410 train / 102 val
+
+=== RESIDUAL PCA ===
+Residual PCA components (99.5%): 21
+Known-coefficient ceiling (best any surrogate can do): 4.67%
+
+Learning curve (up-monitor / down-monitor XGBoost(u) error vs base training-set size, grouped CV):
+  n_sub=  82 (x4 aug =  328): up  68.6%   down  88.3%   (basis: 21 comps)
+  n_sub= 123 (x4 aug =  492): up  61.7%   down  85.0%   (basis: 20 comps)
+  n_sub= 164 (x4 aug =  656): up  59.7%   down  81.4%   (basis: 21 comps)
+  n_sub= 246 (x4 aug =  984): up  54.0%   down  78.5%   (basis: 21 comps)
+  n_sub= 328 (x4 aug = 1312): up  50.2%   down  75.4%   (basis: 21 comps)
+  n_sub= 410 (x4 aug = 1640): up  47.0%   down  73.8%   (basis: 21 comps)
+Local log-log slope near n=410: -0.29 (near 0 = plateaued; more negative = still improving with data)
+  -> still falling meaningfully at the largest available n: more base samples plausibly would help further.

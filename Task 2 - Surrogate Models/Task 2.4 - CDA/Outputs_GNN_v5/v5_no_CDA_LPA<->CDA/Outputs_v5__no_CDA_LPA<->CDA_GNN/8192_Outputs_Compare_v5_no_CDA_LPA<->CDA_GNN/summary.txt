@@ -1,0 +1,136 @@
+Split: 6554 train / 1638 val
+alpha_up = -5.899-4.744j
+Cropped grids: up 67x67, samples = 8192
+
+=== LINEARITY CHECK: u-features -> CDA field (informative, not pass/fail) ===
+CDA-field PCA components (99.5% of variance): 9
+u-feature dim: 36 (Re/Im t x9, Re/Im r x9)
+Linear-fit val error (u -> CDA field): 116.101%
+PCA truncation floor (true coeffs): 0.000%
+EXPECTED for a coupled solve (116.10% vs floor 0.00%): CDA's field is not linear in isolated-pillar u-features, unlike LPA's -- this measures how much inter-pillar coupling u-features alone miss, it is NOT a pipeline-bug signal the way it was for LPA.
+
+=== AUGMENTATION CONSISTENCY CHECK ===
+  op 'e_t01': mean rel error = 114.18% (baseline 116.10%)
+  op 'e_t02': mean rel error = 115.60% (baseline 116.10%)
+  op 'e_t10': mean rel error = 114.75% (baseline 116.10%)
+  op 'e_t11': mean rel error = 115.39% (baseline 116.10%)
+  op 'e_t12': mean rel error = 115.56% (baseline 116.10%)
+  op 'e_t20': mean rel error = 114.37% (baseline 116.10%)
+  op 'e_t21': mean rel error = 115.84% (baseline 116.10%)
+  op 'e_t22': mean rel error = 114.88% (baseline 116.10%)
+  op 'mx_t00': mean rel error = 115.16% (baseline 116.10%)
+  op 'mx_t01': mean rel error = 115.45% (baseline 116.10%)
+  op 'mx_t02': mean rel error = 115.03% (baseline 116.10%)
+  op 'mx_t10': mean rel error = 114.98% (baseline 116.10%)
+  op 'mx_t11': mean rel error = 115.40% (baseline 116.10%)
+  op 'mx_t12': mean rel error = 115.52% (baseline 116.10%)
+  op 'mx_t20': mean rel error = 115.27% (baseline 116.10%)
+  op 'mx_t21': mean rel error = 114.19% (baseline 116.10%)
+  op 'mx_t22': mean rel error = 115.83% (baseline 116.10%)
+  op 'my_t00': mean rel error = 114.38% (baseline 116.10%)
+  op 'my_t01': mean rel error = 115.08% (baseline 116.10%)
+  op 'my_t02': mean rel error = 114.38% (baseline 116.10%)
+  op 'my_t10': mean rel error = 115.17% (baseline 116.10%)
+  op 'my_t11': mean rel error = 113.74% (baseline 116.10%)
+  op 'my_t12': mean rel error = 115.80% (baseline 116.10%)
+  op 'my_t20': mean rel error = 115.57% (baseline 116.10%)
+  op 'my_t21': mean rel error = 116.06% (baseline 116.10%)
+  op 'my_t22': mean rel error = 115.39% (baseline 116.10%)
+  op 'c2_t00': mean rel error = 113.91% (baseline 116.10%)
+  op 'c2_t01': mean rel error = 113.96% (baseline 116.10%)
+  op 'c2_t02': mean rel error = 115.94% (baseline 116.10%)
+  op 'c2_t10': mean rel error = 115.00% (baseline 116.10%)
+  op 'c2_t11': mean rel error = 115.12% (baseline 116.10%)
+  op 'c2_t12': mean rel error = 114.64% (baseline 116.10%)
+  op 'c2_t20': mean rel error = 116.20% (baseline 116.10%)
+  op 'c2_t21': mean rel error = 115.54% (baseline 116.10%)
+  op 'c2_t22': mean rel error = 115.48% (baseline 116.10%)
+Augmentation check passed (errors within 5pp of the 116.10% linearity floor).
+
+=== GNN INNER SPLIT ===
+Inner train / dev (drawn from the 6554-sample training set; val_idx untouched): 5617 / 937
+
+=== RESIDUAL PCA ===
+Residual PCA components (99.5%): 9
+Known-coefficient ceiling (best any surrogate can do): 0.83%
+Pillar-position ground-truth check passed (TRANSPOSED = True, max error 0 nm)
+
+=== GNN GRAPH STRUCTURE ===
+9 nodes, 72 directed edges (all pairs, incl. diagonals), 3 static edge features
+Inner-train augmented: 5617 -> 202212 samples (x36)
+Residual-PCA target dim: 9 complex modes (18 real outputs)
+[  801.3s]   epoch 1/600: train loss 0.2632, inner-dev field err 32.69% (best 32.69% @ epoch 1)
+[  943.6s]   epoch 10/600: train loss 0.1133, inner-dev field err 23.70% (best 23.70% @ epoch 10)
+[ 1106.7s]   epoch 20/600: train loss 0.0890, inner-dev field err 20.42% (best 20.42% @ epoch 20)
+[ 1272.6s]   epoch 30/600: train loss 0.0788, inner-dev field err 18.98% (best 18.98% @ epoch 30)
+[ 1437.8s]   epoch 40/600: train loss 0.0722, inner-dev field err 17.96% (best 17.96% @ epoch 40)
+[ 1601.8s]   epoch 50/600: train loss 0.0673, inner-dev field err 17.81% (best 17.62% @ epoch 47)
+[ 1765.7s]   epoch 60/600: train loss 0.0637, inner-dev field err 17.36% (best 16.95% @ epoch 59)
+[ 1927.1s]   epoch 70/600: train loss 0.0608, inner-dev field err 16.44% (best 16.31% @ epoch 68)
+[ 2092.0s]   epoch 80/600: train loss 0.0586, inner-dev field err 15.99% (best 15.99% @ epoch 80)
+[ 2260.4s]   epoch 90/600: train loss 0.0568, inner-dev field err 15.97% (best 15.65% @ epoch 86)
+[ 2433.0s]   epoch 100/600: train loss 0.0556, inner-dev field err 15.46% (best 15.45% @ epoch 94)
+[ 2595.7s]   epoch 110/600: train loss 0.0544, inner-dev field err 15.64% (best 15.31% @ epoch 108)
+[ 2766.4s]   epoch 120/600: train loss 0.0532, inner-dev field err 15.40% (best 15.20% @ epoch 117)
+[ 2938.3s]   epoch 130/600: train loss 0.0523, inner-dev field err 15.30% (best 15.19% @ epoch 129)
+[ 3121.4s]   epoch 140/600: train loss 0.0514, inner-dev field err 15.36% (best 15.08% @ epoch 132)
+[ 3290.6s]   epoch 150/600: train loss 0.0507, inner-dev field err 15.39% (best 15.08% @ epoch 132)
+[ 3462.0s]   epoch 160/600: train loss 0.0501, inner-dev field err 14.96% (best 14.87% @ epoch 156)
+[ 3622.3s]   epoch 170/600: train loss 0.0495, inner-dev field err 15.13% (best 14.87% @ epoch 156)
+[ 3780.9s]   epoch 180/600: train loss 0.0487, inner-dev field err 14.84% (best 14.80% @ epoch 174)
+[ 3939.8s]   epoch 190/600: train loss 0.0482, inner-dev field err 14.75% (best 14.75% @ epoch 190)
+[ 4102.1s]   epoch 200/600: train loss 0.0475, inner-dev field err 14.80% (best 14.65% @ epoch 195)
+[ 4264.9s]   epoch 210/600: train loss 0.0470, inner-dev field err 14.68% (best 14.58% @ epoch 206)
+[ 4431.0s]   epoch 220/600: train loss 0.0463, inner-dev field err 14.75% (best 14.46% @ epoch 219)
+[ 4595.8s]   epoch 230/600: train loss 0.0457, inner-dev field err 14.49% (best 14.43% @ epoch 227)
+[ 4767.3s]   epoch 240/600: train loss 0.0450, inner-dev field err 14.55% (best 14.31% @ epoch 233)
+[ 4933.6s]   epoch 250/600: train loss 0.0443, inner-dev field err 14.48% (best 14.31% @ epoch 233)
+[ 5095.2s]   epoch 260/600: train loss 0.0434, inner-dev field err 14.32% (best 14.23% @ epoch 255)
+[ 5253.5s]   epoch 270/600: train loss 0.0422, inner-dev field err 14.06% (best 14.06% @ epoch 270)
+[ 5419.2s]   epoch 280/600: train loss 0.0406, inner-dev field err 14.22% (best 13.96% @ epoch 277)
+[ 5582.7s]   epoch 290/600: train loss 0.0386, inner-dev field err 13.92% (best 13.87% @ epoch 284)
+[ 5745.5s]   epoch 300/600: train loss 0.0363, inner-dev field err 13.70% (best 13.70% @ epoch 300)
+[ 5909.5s]   epoch 310/600: train loss 0.0341, inner-dev field err 13.69% (best 13.50% @ epoch 308)
+[ 6072.7s]   epoch 320/600: train loss 0.0324, inner-dev field err 13.87% (best 13.50% @ epoch 308)
+[ 6233.6s]   epoch 330/600: train loss 0.0310, inner-dev field err 13.55% (best 13.50% @ epoch 327)
+[ 6399.2s]   epoch 340/600: train loss 0.0299, inner-dev field err 13.57% (best 13.44% @ epoch 331)
+[ 6560.1s]   epoch 350/600: train loss 0.0289, inner-dev field err 13.43% (best 13.40% @ epoch 349)
+[ 6729.0s]   epoch 360/600: train loss 0.0282, inner-dev field err 13.56% (best 13.34% @ epoch 353)
+[ 6897.1s]   epoch 370/600: train loss 0.0277, inner-dev field err 13.55% (best 13.32% @ epoch 362)
+[ 7068.1s]   epoch 380/600: train loss 0.0271, inner-dev field err 13.54% (best 13.32% @ epoch 362)
+[ 7231.0s]   epoch 390/600: train loss 0.0266, inner-dev field err 13.34% (best 13.32% @ epoch 362)
+[ 7392.1s]   epoch 400/600: train loss 0.0262, inner-dev field err 13.37% (best 13.32% @ epoch 362)
+[ 7558.8s]   epoch 410/600: train loss 0.0259, inner-dev field err 13.71% (best 13.31% @ epoch 404)
+[ 7727.8s]   epoch 420/600: train loss 0.0256, inner-dev field err 13.23% (best 13.23% @ epoch 420)
+[ 7890.4s]   epoch 430/600: train loss 0.0254, inner-dev field err 13.26% (best 13.23% @ epoch 424)
+[ 8054.8s]   epoch 440/600: train loss 0.0251, inner-dev field err 13.39% (best 13.23% @ epoch 424)
+[ 8218.0s]   epoch 450/600: train loss 0.0250, inner-dev field err 13.43% (best 13.23% @ epoch 424)
+[ 8380.7s]   epoch 460/600: train loss 0.0247, inner-dev field err 13.30% (best 13.23% @ epoch 424)
+[ 8541.8s]   epoch 470/600: train loss 0.0246, inner-dev field err 13.32% (best 13.23% @ epoch 424)
+[ 8710.0s]   epoch 480/600: train loss 0.0244, inner-dev field err 13.22% (best 13.22% @ epoch 480)
+[ 8873.6s]   epoch 490/600: train loss 0.0241, inner-dev field err 13.46% (best 13.22% @ epoch 480)
+[ 9040.1s]   epoch 500/600: train loss 0.0242, inner-dev field err 13.29% (best 13.20% @ epoch 497)
+[ 9201.1s]   epoch 510/600: train loss 0.0240, inner-dev field err 13.35% (best 13.20% @ epoch 497)
+[ 9359.3s]   epoch 520/600: train loss 0.0238, inner-dev field err 13.24% (best 13.16% @ epoch 516)
+[ 9517.4s]   epoch 530/600: train loss 0.0237, inner-dev field err 13.24% (best 13.11% @ epoch 526)
+[ 9682.1s]   epoch 540/600: train loss 0.0238, inner-dev field err 13.23% (best 13.11% @ epoch 526)
+[ 9850.2s]   epoch 550/600: train loss 0.0236, inner-dev field err 13.07% (best 13.07% @ epoch 550)
+[10019.3s]   epoch 560/600: train loss 0.0235, inner-dev field err 13.25% (best 13.07% @ epoch 550)
+[10186.7s]   epoch 570/600: train loss 0.0233, inner-dev field err 13.22% (best 13.07% @ epoch 550)
+[10356.7s]   epoch 580/600: train loss 0.0232, inner-dev field err 13.14% (best 13.07% @ epoch 550)
+[10533.4s]   epoch 590/600: train loss 0.0232, inner-dev field err 13.20% (best 13.07% @ epoch 550)
+[10710.0s]   epoch 600/600: train loss 0.0230, inner-dev field err 13.34% (best 13.07% @ epoch 550)
+
+=== GNN TRAINING ===
+44754 parameters. Best inner-dev field error: 13.07% (epoch 550)
+
+=== VALIDATION RESULTS (field-level error, v1 metric, up monitor only) ===
+                  Model | mean err % |  median %
+------------------------------------------------
+ GNN (all-pairs, joint) |     13.48% |    12.70%
+           Predict mean |    100.00% |   100.00%
+------------------------------------------------
+       Ceiling (true C) |      0.83% |     0.75%
+(100% == predicting the training mean; compare against grouped_comparison_XGBoost.py / grouped_comparison_RBF.py's tables)
+(down monitor dropped entirely -- up monitor only, see section 1)
+(model selection here is a single grouped train/inner-dev split, not full k-fold CV -- see section 7b -- since retraining a neural net per CV fold is far more expensive than for trees/kernel ridge; val_idx itself was never touched during training or early stopping)

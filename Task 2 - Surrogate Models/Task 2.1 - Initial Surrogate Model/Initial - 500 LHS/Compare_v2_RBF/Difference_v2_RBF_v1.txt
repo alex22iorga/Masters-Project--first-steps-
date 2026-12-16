@@ -1,0 +1,129 @@
+This code is based on v1 (compare+XGBoost.py)!
+
+Changes in compare_v2_RBF.py compared to v1 (compare+XGBoost.py), in order of importance:
+
+  1. U-SPACE REPARAMETERIZATION / FEATURE SPACE. v1 fed every surrogate
+     (Linear, ARD-RBF, MLP, XGBoost) the 9 raw pillar diameters, standardized
+     — d-space only. All the steepness of the problem actually lives in the
+     two 1-D single-pillar maps d -> t(d) (complex transmission, drives the
+     up-monitor LPA field) and d -> r(d) (complex reflection, drives the
+     down-monitor LPA field). Both are needed: a feature set with only t can 
+     represent the up-monitor field but has zero information about the down-monitor 
+     field, and vice versa. v2 feeds every model u-features [Re t(d_i), Im t(d_i),
+     Re r(d_i), Im r(d_i)] instead (36 real inputs). t(d) and r(d) are known
+     exactly from the isolated-pillar solver (which returns both from the
+     same call, at no extra cost), precomputed once on a dense 1-D grid and
+     interpolated. d-space is kept in v2 only as a baseline for comparison,
+     not as the primary feature set.
+
+  2. MODELS COMPARED. v1: Linear, ARD-RBF (one isotropic lengthscale set
+     optimized jointly across all PCA coefficients), MLP (sklearn
+     GridSearchCV over alpha/learning-rate), XGBoost (MultiOutputRegressor,
+     GridSearchCV over depth/lr/reg_alpha). v2: Linear(d), RBF(d),
+     Linear(u), Quadratic-ridge(u), RBF(u). MLP and XGBoost are dropped
+     entirely.
+
+  3. PER-MODE VS JOINT FITTING. v1's RBF (and MLP/XGBoost) fit one shared
+     hyperparameter set (lengthscales / regularization) to predict the
+     ENTIRE PCA coefficient vector (21 coefficients) at once, which hides
+     which modes are actually learnable. v2 gives every coefficient its own
+     independently CV-tuned ridge/RBF regression, and reports the per-mode
+     validation error as a table + plot (Figure 3).
+
+  4. COMPLEX-TARGET HANDLING. v1's MLP/XGBoost only take real outputs, so
+     complex PCA coefficients are stacked as [Re(C), Im(C)] and split back
+     apart afterward. v2 needs none of this — its ridge/RBF solves work
+     directly on complex targets via np.linalg.solve/lstsq, so the stacking
+     helpers and the sklearn/xgboost dependency disappear along with them.
+
+  5. NULL TEST (v2 only). The LPA field is *exactly linear* in the
+     u-features by construction (E_LPA = sum_i t(d_i) * K_i, K_i fixed patch
+     kernels; the regrid, crop and alpha-scale are all linear). So a linear
+     regression from u-features to LPA-field PCA coefficients must come
+     back with ~0 error, limited only by PCA truncation. If it doesn't,
+     there is a pipeline bug. This runs first and gates the rest. No
+     equivalent exists in v1.
+
+  6. SYMMETRY AUGMENTATION (v2 only). With an x-polarized normal-incidence
+     source and only Ex recorded, the usable symmetry subgroup is
+     {identity, mirror-x, mirror-y, rotate-180} (the 90-degree ops map
+     Ex <-> Ey, which we don't have). For all four ops the transformed Ex is
+     a pure coordinate flip with +1 sign (the source sign flip and the
+     vector-component sign flip cancel). Training set grows 4x for free. An
+     automatic consistency check (built on the null-test model) verifies
+     the assumed diameter-index <-> grid-position mapping before
+     augmentation is trusted. A related grid-symmetry check verifies the
+     x/y coordinate arrays are symmetric about 0 (needed for clean array
+     flips). v1 has no augmentation at all — trains only on the original
+     split.
+
+  7. DESIGN-QUALITY CHECK (v2 only). Tests whether the existing sampling
+     design is plain i.i.d. random or already space-filling, via per-axis
+     gap coefficient-of-variation compared against 200 synthetic i.i.d.
+     reference draws — directly informing whether generating more random
+     samples of the same kind would help, versus needing a stratified
+     (LHS/Sobol) design instead.
+
+  8. LEARNING CURVE (v2 only). Refits the full pipeline (fresh PCA basis +
+     u-features + RBF) at several training-set sizes to check whether error
+     is still falling with more data or has already plateaued — testing
+     whether collecting more Tidy3D samples would help versus the
+     alternative that a global regression is structurally the wrong tool
+     regardless of sample count.
+
+  9. DIAGNOSTIC OUTPUTS. v1 spends a large fraction of the script on
+     Tidy3D/LPA alignment sanity checks: raw Tidy3D phase maps for 3 sample
+     diameters (up & down monitors), phase-difference plots (Tidy3D vs
+     alpha-scaled LPA) run both pre- and post-crop, first-3 PCA component
+     visualizations (amplitude + phase), and the singular value spectrum
+     plot. v2 drops all of these (that alignment is presumably considered
+     settled) and instead adds diagnostics aimed at feature representation:
+     the t(d)/r(d) winding plot ("the culprit"), per-mode error plots, ARD
+     lengthscale printouts in both d-space and u-space, a summary table
+     with predict-the-mean (100%) and known-coefficient ceiling baselines,
+     and example predicted-vs-true field maps.
+
+ 10. ERROR REPORTING GRANULARITY. v1 reports one combined relative-error
+     number per model. v2 reports combined AND per-monitor (up vs down)
+     error everywhere it evaluates a model — null test, augmentation check,
+     model comparison table, learning curve — since the up-monitor depends
+     on t(d) and the down-monitor on r(d), and v2's whole point is to check
+     whether a feature set captures both.
+
+ 11. PCA NORMALIZATION DETAIL. v1 rescales singular values by
+     1/sqrt(n_train-1) to match a std-dev convention; v2's pca_fit skips
+     this (harmless — the component-count decision only uses the variance
+     ratio, which is invariant to that scaling).
+
+ 12. DEPENDENCIES. v1 imports sklearn (MLPRegressor, GridSearchCV, KFold,
+     MultiOutputRegressor), xgboost, tidy3d.web (imported but unused), and
+     jax.numpy (imported but effectively unused beyond the JAX config
+     line). v2 drops sklearn and xgboost entirely (hand-rolled ridge/RBF +
+     k-fold CV instead), drops the unused tidy3d.web import, and imports
+     LPA.build_isolated_pillar_solver for the u-feature precompute.
+
+ 13. CACHING AND INSTRUMENTATION. v2 caches the isolated-pillar t(d)/r(d)
+     table to disk (keyed on grid range/resolution, auto-invalidated if
+     stale), since each point is a full 512^2-grid, 150-term FMM eigensolve
+     (~seconds on CPU); v1 has no equivalent need (no isolated-pillar
+     solver). v2 also adds a stage() timer/ETA logger throughout (t/r
+     precompute, per-mode fits, ARD restarts, learning curve); v1 has no
+     comparable progress instrumentation (relies on sklearn's default
+     silence).
+
+ 14. OVERALL PHILOSOPHY. v1 takes a "throw powerful nonlinear ML (MLP,
+     XGBoost) at raw diameters" approach. v2 argues the bottleneck is the
+     feature representation, not model capacity — it engineers
+     physics-derived features (t(d), r(d) from the exact isolated-pillar
+     solve), verifies correctness at every stage (null test, augmentation
+     check, design check), and shows that even simple linear/RBF models
+     beat the raw-diameter approach once fed the right features.
+
+Inputs expected in the working directory:
+    - batch_sweep_3x3matrix.zip / 
+    - batch_sweep_cache_3x3_matrix/,
+    - LPA_3x3_predicted_fields.npz
+    - LPA.py (for build_isolated_pillar_solver)
+
+Outputs: PNG figures + summary.txt in ./compare_v2_RBF_outputs/
+ 

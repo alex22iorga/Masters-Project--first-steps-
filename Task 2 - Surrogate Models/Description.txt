@@ -1,0 +1,24 @@
+This folder holds the search for a surrogate model, the step after Task 1 (PCA). Every
+surrogate here takes the 9 pillar diameters and predicts the PCA coefficients of the
+residual: the part of the Tidy3D field that a physics-based reference field, scaled by
+one global complex factor, misses. The sub-tasks differ in which reference field is used
+and which model predicts the residual. Each one has its own Description.txt.
+
+Sub-tasks, in the order the work was done:
+- "Task 2.1 - Initial Surrogate Model": RBF, XGBoost and GNN surrogates with the LPA as
+  the reference. Starts on 500 LHS samples, then moves to Sobol sampling. The final
+  models are run on 64 to 8192 samples.
+- "Task 2.2 - Abandoned Gradient Based Model": a different idea with no surrogate. The LPA
+  is used as a differentiable model and the diameters are recovered from a Tidy3D field
+  by gradient-based optimisation. Abandoned: it was much slower than XGBoost, no more
+  accurate, and crashed on larger datasets.
+- "Task 2.3 - LPA_Gaussian": a smoothed LPA that removes the hard step in amplitude and
+  phase at the pillar edges, with updated checks and the next XGBoost, RBF and GNN
+  versions built on it.
+- "Task 2.4 - CDA": replaces the LPA reference with a coupled-dipole approximation (CDA),
+  which includes the coupling between pillars that the LPA leaves out. From here on, only
+  the GNN is developed.
+- "Task 2.5 - CDA_v2": the cross-polarized (vector) CDA, the later GNN versions, and the
+  first tests on the saved models (averaging several runs, inverse design).
+
+The final version of each script, and the order to run them in, are in Task 3.

@@ -1,0 +1,38 @@
+alpha_up = -19.92-19.73j
+Cropped grids: up 67x67, samples = 128
+Split: 102 train / 26 val
+
+=== NULL TEST: u-features -> LPA field (must be ~0%) ===
+LPA PCA components (99.5% of variance): 5
+u-feature dim: 36 (Re/Im t x9, Re/Im r x9)
+Null-test val error (linear, u -> LPA field): 0.000%
+PCA truncation floor (true coeffs): 0.000%
+NULL TEST PASSED: pipeline is consistent; LPA is linear in u-features as expected.
+
+=== AUGMENTATION CONSISTENCY CHECK ===
+  op 'mx': mean rel error = 0.00%
+  op 'my': mean rel error = 0.00%
+  op 'c2': mean rel error = 0.00%
+Augmentation check passed.
+
+=== RESIDUAL PCA ===
+Residual PCA components (99.5%): 9
+Known-coefficient ceiling (best any surrogate can do): 1.62%
+Augmented training set: 102 -> 408 samples (x4)
+  (102 independent groups for CV purposes, not 408 independent rows)
+Feature dims: d-space 9, u-space 36, u+d 45, u+d+coupling 69, t-only 18
+
+=== FITTING SURROGATES (per-mode, grouped CV) ===
+  RBF (u+d+coupling) hyperparams: ell in [9.26, 9.26], lambda in [1.0e-08, 1.0e-01] across 9 modes
+    NOTE: RBF (u+d+coupling) hit the edge of the LAMBDAS grid for at least one mode -- consider widening LAMBDAS.
+
+=== VALIDATION RESULTS (field-level error, v1 metric, up monitor only) ===
+               Model | mean err % |  median %
+---------------------------------------------
+  RBF (u+d+coupling) |     60.05% |    57.35%
+        Predict mean |    100.00% |   100.00%
+---------------------------------------------
+    Ceiling (true C) |      1.62% |     1.31%
+(100% == predicting the training mean; v1 scored Linear 89.4 / RBF 86.7 / MLP 98.3 on this metric)
+(down monitor dropped entirely -- up monitor only, see section 1)
+(CV used to select hyperparameters above is GROUPED by original sample -- see section 5b -- so these numbers should not benefit from the augmentation-leak that inflated earlier ungrouped runs)

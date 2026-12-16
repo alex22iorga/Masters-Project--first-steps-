@@ -1,0 +1,81 @@
+This code is based on compare_v7_GNN.py!
+
+The one real change is the move to the cross-polarized CDA:
+CDA_physics_v2.py for the local-field feature, and CDA_field_v2.py's
+CDA_3x3_predicted_fields.npz for the reference field. Each pillar's
+dipole is now (p_x, p_y), so E_local has two components and the
+local-field feature goes from 2 to 4 columns per node. Both flags are on
+in the saved file.
+Everything else (data loading, LPA/CDA sample matching, split, alpha_up
+fit on train_idx, the linearity check, 36-op augmentation and its
+consistency check, the pillar-position ground-truth check, inner split,
+residual PCA on inner_train_idx, the d/t/r and A node features, the 4
+edge hints, graph, layer sizes, LR decay, gradient clip and the other
+training settings) is compare_v7_GNN.py's, apart from comments.
+
+Changes in compare_v8_GNN.py compared to compare_v7_GNN.py, in order of
+importance:
+
+--> E_LOCAL HAS TWO COMPONENTS (local-field feature 2 -> 4 columns).
+     solve_dipoles_batch() now returns (n, 18), [p_x_1..9, p_y_1..9],
+     and coupling_matrix_um() returns (Gxx, Gxy, Gyy) instead of one G.
+     The diagonal of each is still zeroed, so the self-image term stays
+     out:
+
+         E_local_x,i = e_inc + sum_{j != i} [G_xx,ij p_x,j + G_xy,ij p_y,j]
+         E_local_y,i =         sum_{j != i} [G_xy,ij p_x,j + G_yy,ij p_y,j]
+
+         before: [d, Re t, Im t, Re r, Im r,
+                  (A), (Re E_local, Im E_local)]             NF_DIM = 5 to 8
+         now:    [d, Re t, Im t, Re r, Im r,
+                  (A), (Re E_local_x, Im E_local_x,
+                        Re E_local_y, Im E_local_y)]         NF_DIM = 5 to 10
+
+       - E_local_x is not the old E_local: p_x now comes from the
+         18 x 18 solve, and p_y adds the G_xy term. E_local_y is new.
+         The incident wave is x-polarized, so it comes only from
+         coupling.
+       - G_yx = G_xy (see CDA_physics_v2.green_xy), so G_xy is used for
+         both off-diagonal blocks.
+       - p_y, and so E_local_y, flips sign under mx and my. The augmented
+         node features come from a fresh solve on the permuted
+         diameters, which gets this right, so the augmentation code is
+         unchanged.
+       - Only the node encoder's first layer grows (64 weights per extra
+         input). Parameters: 123,026 (both off), 123,090 (A), 123,282
+         (E_local), 123,346 (both), with n_modes = 9, against 123,154
+         (E_local) and 123,218 (both) before.
+
+     One forward pass, compared with compare_v7_GNN.py:
+
+       9 diameters
+       -> node features (9 x 5..10)    [d, t, r, (A), (E_local x/y)]  CHANGED (was 9 x 5..8)
+       -> edge hints (72 x 4)          [gap, product, t-al, r-al]     same
+       -> node encoder                 64 numbers per pillar          input 5..8 -> 5..10
+       -> 3 rounds of message passing  edge MLP input 137             same
+       -> concatenate in pillar order  9 x 64 = 576 numbers           same
+       -> head MLP                     9 complex PCA coefficients     same
+
+--> REFERENCE FIELD FROM CDA_field_v2.py. LPA_FILENAME is still
+     "CDA_3x3_predicted_fields.npz", so no code changed for it, but the
+     field now includes the part radiated by p_y. That changes alpha_up,
+     the linearity-check baseline and the residual target
+     (Tidy3D - alpha_up * CDA field). Nothing inside the file says which
+     CDA made it, so check which one is in the working directory before
+     running.
+
+--> MINOR:
+       - OUT_DIR is now
+         {N_SAMPLES}_Outputs_Compare_v8_with_absorption_with_local_field_GNN.
+         It is still set by hand, so change it along with the flags.
+
+Inputs expected in the working directory (same as compare_v7_GNN.py,
+with CDA_physics_v2.py in place of CDA_physics.py):
+    batch_sweep_3x3matrix.zip / batch_sweep_cache_3x3_matrix/
+    CDA_3x3_predicted_fields.npz  (the one made with CDA_field_v2.py)
+    LPA_Gaussian.py  (for build_isolated_pillar_solver)
+    CDA_physics_v2.py  (for coupling_matrix_um and solve_dipoles_batch)
+    t_of_d_cache.npz  -- optional; (re)written if missing/stale.
+
+Outputs: summary.txt in
+./{N_SAMPLES}_Outputs_Compare_v8_{with|without}_absorption_{with|without}_local_field_GNN/

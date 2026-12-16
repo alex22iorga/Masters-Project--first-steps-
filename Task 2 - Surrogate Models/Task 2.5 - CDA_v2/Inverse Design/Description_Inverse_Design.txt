@@ -1,0 +1,45 @@
+Inverse-design identification test for the GNN surrogate trained by
+compare_v12_GNN.py. Given only a validation design's Tidy3D field, can the
+surrogate pick out its 9 pillar diameters from all 8192 dataset designs?
+
+The surrogate predicts the up-monitor field of any 9-pillar design d on the
+cropped Tidy3D grid:
+    field(d) = alpha_up*CDA(d) + res_mean + C_GNN(d) @ res_comps
+
+What Inverse_Design.py does:
+1. Loads the trained model from RUN_DIR/gnn_model/ (8192_Outputs_Compare_v12_GNN
+   by default), the files compare_v12_GNN.py saves right after training.
+2. Rebuilds the GNN and checks it: its predictions for the validation designs
+   must match the ones the training run saved (C_val_pred) to 1e-9.
+3. Rebuilds alpha_up*CDA for every dataset design from the same pieces
+   CDA_field_v2.py used (the coupled-dipole solve, the propagation kernel, then
+   the training script's bilinear regrid onto the cropped Tidy3D grid), and
+   checks it against the reference fields the GNN was trained on to 1e-6.
+   The field is linear in the dipoles, so the kernel is built once and cached.
+   It then prints the full-field validation error, which should match the GNN
+   full-field row of RUN_DIR/summary.txt.
+   If any check fails, the run stops and writes the reason to summary.txt.
+4. Identification. For each of the 1638 validation targets, finds the dataset
+   design whose surrogate field is closest to the target's Tidy3D field, and
+   counts the target as identified if that design is its own. Done for two
+   surrogates:
+   - CDA + GNN: the full surrogate
+   - CDA + mean residual: adds the same res_mean to every design, so its gap
+     to CDA + GNN is what the design-dependent GNN correction adds
+
+Identified means all 9 diameters are exactly right: a design with 8 of 9
+pillars right counts as a miss. The 8192 candidates include the training
+designs the GNN was fitted on. Nothing is fitted here; the validation samples
+are only used as targets.
+
+Inputs expected in the working directory (the folder compare_v12_GNN.py ran in):
+    - RUN_DIR/gnn_model/
+    - CDA_physics_v2.py and CDA_field_v2.py
+It only works for a model trained against CDA_3x3_predicted_fields.npz or
+CDA_3x3_predicted_fields_no_self_image.npz, the two CDA fields it can rebuild.
+
+Outputs in ./RUN_DIR/inverse_design/:
+    summary.txt
+    identification_results.npz  (for each validation target, the row of
+      tidy_diams_nm each surrogate picked)
+    cda_kernel_tidy3d_grid.npz  (the CDA kernel cache, reused on reruns)

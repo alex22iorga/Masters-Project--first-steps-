@@ -1,0 +1,67 @@
+This code is based on compare_v11_GNN.py!
+
+The one real change is to the fixed edge geometry the edge MLP sees
+(the displacement and distance between each pair of pillars). The
+script already treated the 3x3 cell as periodic in its augmentation
+(diam_perm translates the diameters mod 3, periodic_shift wraps the
+fields), but the edge geometry still used open-grid offsets. It now
+uses the same mod-3 wrapping, so it matches the periodic cell that
+Tidy3D simulates. The saved file has N_SAMPLES = 8192 (was 4096).
+Everything else (data loading, first-N Sobol sample selection, LPA/CDA
+sample matching, split, alpha_up fit on train_idx, the linearity check,
+36-op augmentation and its check, the pillar-position ground-truth check,
+inner split, residual PCA on inner_train_idx, node, edge-hint and global
+features, layer sizes, loss weighting, constant LR, weight decay, the
+model save and both validation tables) is compare_v11_GNN.py's.
+
+Changes in compare_v12_GNN.py compared to compare_v11_GNN.py, in order of
+importance:
+
+--> EDGE GEOMETRY WRAPPED TO THE NEAREST PERIODIC IMAGE (section 9).
+     Tidy3D and the LPA tile the 3x3 cell with periodic x/y boundaries,
+     so a pillar in column 0 and one in column 2 are 1 pitch apart
+     across the boundary, not 2. The displacement along each of the 72
+     directed edges, in pitch units, is now wrapped into {-1, 0, +1}:
+
+         before: disp = (pos_j - pos_i) / PITCH_NM            in {-2..2}
+         now:    disp = ((pos_j - pos_i) / PITCH_NM + 1) % 3 - 1
+
+         distances  before: 1, sqrt2, 2, sqrt5, sqrt8 pitches
+                    now:    1 (36 edges), sqrt2 (36 edges)
+
+       - No new function. The existing _edge_disp line is changed to
+         the same mod-3 convention diam_perm uses (the same line as in
+         GNN_modified_no_CDA_changed.py).
+       - Every pillar now sees the same 8 neighbour offsets, so the edge
+         geometry no longer changes under the translation ops in AUG_OPS.
+         Before, a translated copy put the same physical pair of pillars
+         on an edge with a different displacement.
+       - EDGE_DIM is still 3, so the model's size (123,218 parameters)
+         is unchanged.
+       - The gap edge hint is unchanged. It already used one pitch for
+         every pair (PITCH_NM - (d_i + d_j) / 2).
+       - model_data.npz's edge_static holds the wrapped geometry.
+         Inverse_Design.py loads edge_static from there instead of
+         rebuilding it, so it needs no change.
+
+--> MINOR:
+       - N_SAMPLES 4096 -> 8192 in the saved file. 2048, 4096 and 8192
+         were run.
+       - _parse_op's docstring now points to the wrapped edge geometry
+         in section 9.
+       - OUT_DIR is now {N_SAMPLES}_Outputs_Compare_v12_GNN.
+
+Inputs expected in the working directory (same as compare_v11_GNN.py):
+    batch_sweep_3x3matrix.zip / batch_sweep_cache_3x3_matrix/
+      (its diameters.csv is read when N_SAMPLES is below the number
+      of files)
+    CDA_3x3_predicted_fields.npz  (the one made with CDA_field_v2.py)
+    LPA_Gaussian.py  (for build_isolated_pillar_solver)
+    CDA_physics_v2.py  (for coupling_matrix_um and solve_dipoles_batch)
+    t_of_d_cache.npz  -- optional; (re)written if missing/stale.
+    sobol_index_cache.json  -- optional; (re)written if files are
+      missing from it.
+
+Outputs in ./{N_SAMPLES}_Outputs_Compare_v12_GNN/:
+    summary.txt
+    gnn_model/

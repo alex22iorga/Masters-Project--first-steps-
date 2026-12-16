@@ -1,0 +1,3 @@
+This is the first test done with Sobol Sampling (512 samples used). I run the v3_XGBoost developed in Task 2.1
+
+The up monitor dropped to 47.0% compared to 51.6% when using 500 LHS samples. 

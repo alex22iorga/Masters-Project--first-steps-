@@ -1,0 +1,42 @@
+alpha_up = -20.02-20.04j
+Cropped grids: up 67x67, samples = 64
+Split: 51 train / 13 val
+
+=== NULL TEST: u-features -> LPA field (must be ~0%) ===
+LPA PCA components (99.5% of variance): 5
+u-feature dim: 36 (Re/Im t x9, Re/Im r x9)
+Null-test val error (linear, u -> LPA field): 0.000%
+PCA truncation floor (true coeffs): 0.000%
+NULL TEST PASSED: pipeline is consistent; LPA is linear in u-features as expected.
+
+=== AUGMENTATION CONSISTENCY CHECK ===
+  op 'mx': mean rel error = 0.00%
+  op 'my': mean rel error = 0.00%
+  op 'c2': mean rel error = 0.00%
+Augmentation check passed.
+
+=== RESIDUAL PCA ===
+Residual PCA components (99.5%): 9
+Known-coefficient ceiling (best any surrogate can do): 1.23%
+
+=== GNN GRAPH STRUCTURE ===
+9 nodes, 72 directed edges (all pairs, incl. diagonals), 3 static edge features
+
+=== GNN INNER SPLIT ===
+Inner train / dev (drawn from the 51-sample training set; val_idx untouched): 43 / 8
+Inner-train augmented: 43 -> 172 samples (x4)
+Residual-PCA target dim: 9 complex modes (18 real outputs)
+
+=== GNN TRAINING ===
+44370 parameters. Best inner-dev field error: 72.70% (epoch 200)
+
+=== VALIDATION RESULTS (field-level error, v1 metric, up monitor only) ===
+                  Model | mean err % |  median %
+------------------------------------------------
+ GNN (all-pairs, joint) |     72.41% |    74.66%
+           Predict mean |    100.00% |   100.00%
+------------------------------------------------
+       Ceiling (true C) |      1.23% |     1.31%
+(100% == predicting the training mean; compare against grouped_comparison_XGBoost.py / grouped_comparison_RBF.py's tables)
+(down monitor dropped entirely -- up monitor only, see section 1)
+(model selection here is a single grouped train/inner-dev split, not full k-fold CV -- see section 10 -- since retraining a neural net per CV fold is far more expensive than for trees/kernel ridge; val_idx itself was never touched during training or early stopping)

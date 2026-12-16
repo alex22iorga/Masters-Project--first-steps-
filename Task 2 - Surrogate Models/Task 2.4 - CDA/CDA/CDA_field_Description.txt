@@ -1,0 +1,81 @@
+CDA_field.py is Step 4 of the CDA proposal. It uses CDA_physics.py to compute the
+CDA-predicted up-monitor field for every Tidy3D sample and saves all of them to one npz
+file. It is the CDA version of LPA_Gaussian.py's field generation, with the same samples,
+grid and file layout, so the CDA and LPA fields can be compared pixel by pixel. The
+output is read by the LPA<->CDA GNN scripts (Outputs_GNN_v5, v6, v7).
+
+Only field_up is produced. CDA_physics.py is the Ex-only, up-monitor-only model. It has
+no dipole system built from r(d), so there is nothing to make a field_down from.
+This isn't a loss for the downstream comparison: the GNN scripts in this folder
+(Outputs_GNN_v4 to v7) use only the up monitor and never read field_down.
+
+
+What CDA_field.py does:
+1. Loads the 9 diameters of every sample from batch_sweep_3x3matrix.zip (diameters.csv,
+   converted from um to nm). These are the same Sobol samples Tidy3D.py and
+   LPA_Gaussian.py use.
+2. Loads the real t(d) with load_real_t_of_d() and solves the coupled-dipole system for
+   all samples at once with solve_dipoles_batch(). This is one batched 9 x 9 solve and
+   is cheap. It uses the CDA_physics.py defaults: d_min = 70 nm, E_inc = 1,
+   n_rings = 256, include_self_image = True, near_field_only = True.
+3. Builds the propagation kernel once on a 384 x 384 grid with
+   propagation_kernel_tiled() (see MEMORY below). The grid points are the pixel centres
+   over one full supercell (675 nm, so each pixel is 675/384 = 1.76 nm), the same
+   convention as LPA_Gaussian.py's build_stairstep_field. The kernel uses n_rings = 64
+   and dz = 0.59 um, the CDA_physics.py defaults.
+4. Computes the field of every sample, E_x = sum_i p_i K_i(x, y), with
+   field_at_points(), 50 samples at a time, and writes each chunk to a memmap on disk.
+5. Saves everything to CDA_3x3_predicted_fields.npz and deletes the temporary memmap.
+Each stage prints how long it took.
+
+
+--> MEMORY. Two parts of the run are too big to do in one go. Both are big because the
+    grid is 384 x 384, to match LPA_3x3_predicted_fields.npz, instead of the small grids
+    CDA_physics.py was tested on.
+      - Kernel: one CDA_physics.propagation_kernel() call would build arrays of
+        384 x 384 x 129^2 numbers (grid points x image copies): ~20 GB for each real
+        array and ~40 GB for each complex one. propagation_kernel_tiled() gives the
+        same result but works on 8 grid rows at a time (KERNEL_ROW_CHUNK). Each array
+        in a chunk is then 0.4-0.8 GB, and several exist at once, so a step peaks at
+        a few GB. The finished (9, 384, 384) kernel is only ~21 MB. It is still built
+        only once, because it doesn't depend on the diameters. Lower KERNEL_ROW_CHUNK
+        if memory is still tight, or raise it for speed.
+      - Fields: the full (n_samples, 384, 384) result is ~19 GB at 8192 samples, which
+        doesn't fit in RAM. It is written to a memmap on disk (cda_up_fields.tmp.npy)
+        in chunks of 50 samples (SAMPLE_CHUNK), the same approach as LPA_Gaussian.py's
+        field memmaps.
+
+--> WITH OR WITHOUT THE SELF-IMAGE TERM. By default the script makes the fields with the
+    self-image term. For the fields without it, each of these lines in __main__ has a
+    commented-out alternative:
+        step 2:  solve_dipoles_batch(..., include_self_image=False)
+        step 5:  out_filename = "CDA_3x3_predicted_fields_no_self_image.npz"
+    Switch both lines together. If only the solve is switched, the no-self-image fields
+    overwrite CDA_3x3_predicted_fields.npz. The two files were used for the self-image
+    comparison described in CDA_physics_Description.txt.
+
+--> UNITS. field_up is in arbitrary units, because alpha is only a proxy and
+    EPS0_PROXY = 1. Its overall complex scale has to be fitted against Tidy3D before it
+    can be compared, which the downstream scripts do.
+
+
+Inputs expected in the working directory:
+    batch_sweep_3x3matrix.zip  (for diameters.csv)
+    CDA_physics.py
+    t_of_d_cache.npz  -- optional, read only. If it is missing or was built on a
+                         different diameter grid, t(d) is rebuilt with LPA_Gaussian.py
+                         (needs LPA_Gaussian.py, jax and fmmax).
+
+Outputs in the working directory:
+    CDA_3x3_predicted_fields.npz (or CDA_3x3_predicted_fields_no_self_image.npz). It
+    has the same keys as LPA_3x3_predicted_fields.npz, minus field_down and dz_down_nm:
+        sample_names   sample names from diameters.csv
+        diameters_nm   (n_samples, 9)
+        field_up       (n_samples, 384, 384) complex E_x at the up monitor
+        x_nm, y_nm     (384,) grid coordinates
+        wavelength     493.55 (nm)
+        dz_up_nm       590 (nm). Careful: this is measured from the pillar centres. In
+                       the LPA file dz_up_nm = 250, measured from the top of the
+                       pillars. Both describe the same monitor, at z = 930 nm.
+    The file is ~19 GB at 8192 samples (saved uncompressed). The temporary memmap is
+    the same size, so the run needs about twice that much free disk space while saving.

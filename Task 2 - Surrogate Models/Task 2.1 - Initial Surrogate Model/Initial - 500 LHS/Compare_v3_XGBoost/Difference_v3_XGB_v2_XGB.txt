@@ -1,0 +1,38 @@
+This code is based on compare_v2_XGBoost.py!
+
+Changes vs v2_XGBoost, in order of importance:
+
+--> PER-MODE FIT + PER-MODE-NORMALIZED CV (the fairness fix). The v2 pass
+     fit ONE joint MultiOutputRegressor and picked a SINGLE (max_depth,
+     learning_rate, reg_alpha) for all 21 residual-PCA modes at once, scored
+     by an un-normalized Frobenius error summed across all 42 stacked Re/Im
+     targets. That aggregate is dominated by whichever modes have the
+     largest raw variance, so the small-variance modes had no real say in
+     model selection. RBF/ridge (rbf_fit_predict / ridge_fit_predict in v3)
+     never had this problem: every mode already gets its own independent CV
+     search there, scored by THAT mode's own relative error. This pass ports
+     the same per-mode tuning to XGBoost. Cost is unchanged: each
+     hyperparameter combo x fold still trains exactly one MultiOutputRegressor
+     over all modes (same as before) -- we just stop collapsing its 42
+     per-column errors into one scalar.
+
+--> COUPLED n_estimators / learning_rate. The v2 pass fixed
+     n_estimators=500 for every learning_rate in the grid, including 0.5 --
+     500 boosting rounds at an aggressive step size, with only reg_alpha left
+     to hold overfitting back. n_estimators and learning_rate are now paired
+     ((200, 0.1), (500, 0.05), (800, 0.03)) so the total boosting "budget"
+     stays in a sane range at every grid point. Grid size is unchanged
+     (3 x 3 x 5 = 45 combos), so CV runtime should not meaningfully change.
+
+--> ADDED subsample=0.8, colsample_bytree=0.8. Cheap, always-on stochastic
+     regularization, added as constants rather than new grid axes (keeps the
+     grid -- and CV runtime -- the same size as the first pass).
+
+
+Inputs expected in the working directory:
+    - batch_sweep_3x3matrix.zip / 
+    - batch_sweep_cache_3x3_matrix/,
+    - LPA_3x3_predicted_fields.npz
+    - LPA.py (for build_isolated_pillar_solver)
+
+Outputs: fig7_learning_curve.png + summary.txt in ./compare_v3_xgboost_outputs/

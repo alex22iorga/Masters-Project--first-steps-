@@ -1,0 +1,87 @@
+This code is based on compare_v6_GNN.py!
+
+This script was never run. While writing it I moved on to a new CDA
+version. It was written as an intermediate step: it holds only the
+training changes below, so the next model would not combine these with
+the changes needed for the new CDA in one step.
+
+The real changes are all in training and model size: an LR decay on
+plateau, a longer patience and epoch cap to go with it, a global-norm
+gradient clip, and a wider node embedding (GNN_HIDDEN 32 -> 64).
+Everything else (data loading, LPA/CDA sample matching, split, alpha_up
+fit on train_idx, the linearity check, 36-op augmentation and its
+consistency check, the pillar-position ground-truth check, inner split,
+residual PCA on inner_train_idx, the node features and their two flags,
+the 4 edge hints, graph, the other training settings) is
+compare_v6_GNN.py's. Both feature flags are on in the saved file (they
+are off in compare_v6_GNN.py's).
+
+Changes in compare_v7_GNN.py compared to compare_v6_GNN.py, in order of
+importance:
+
+--> LR DECAY ON PLATEAU (new).
+
+         GNN_LR_PATIENCE     = 30     epochs without inner-dev improvement
+         GNN_LR_DECAY_FACTOR = 0.5
+         GNN_LR_MIN          = 1e-5   floor
+
+       - The LR starts at GNN_LR = 1e-3 and is halved every 30 epochs
+         without an inner-dev improvement. It uses the same
+         epochs_since_improve counter as early stopping.
+       - An improvement resets the counter but not the LR, so cuts add
+         up over the whole run: 7 cuts take it from 1e-3 to the floor.
+       - Why: the run with both features reached its best inner-dev
+         error (13.84%) at epoch 141. Until the 60-epoch patience
+         stopped it at epoch 201, the error stayed between 13.87% and
+         14.14% (logged epochs) while train loss kept falling. Flat
+         rather than rising dev error looks more like a step size too
+         large to settle than like overfitting.
+
+--> GNN_PATIENCE 60 -> 150 AND GNN_MAX_EPOCHS 700 -> 900. With 150, a
+     plateau gets 4 cuts (at 30/60/90/120 epochs without improvement)
+     before the run stops, compared with 1 at a patience of 60. The cap
+     is raised so the longer runs have room.
+
+--> GLOBAL-NORM GRADIENT CLIP (new), GNN_GRAD_CLIP_NORM = 1.0. Before
+     each Adam step, the whole gradient is scaled by one factor so its
+     global L2 norm is at most 1.0. Below that it is unchanged. Why: the
+     run with the local field alone had a loss spike (train loss 0.0277
+     at epoch 330, 0.0602 at epoch 340) and early-stopped at 361 while
+     still recovering. The gradient norm was never logged, so it is not
+     known whether 1.0 clips only spikes or most steps.
+
+--> GNN_HIDDEN 32 -> 64 (node embedding width). The node encoder, the
+     edge and node MLPs in all 3 message-passing rounds, and the head's
+     input (9 x 64) all widen. Head hidden width stays at 64.
+     Parameters: 123,026 (both flags off), 123,090 (A), 123,154
+     (E_local), 123,218 (both), with n_modes = 9, against 44,754 to
+     44,850 before.
+
+     One forward pass, compared with compare_v6_GNN.py:
+
+       9 diameters
+       -> node features (9 x 5..8)     [d, t, r, (A), (E_local)]    same
+       -> edge hints (72 x 4)          [gap, product, t-al, r-al]   same
+       -> node encoder                 64 numbers per pillar        CHANGED (was 32)
+       -> 3 rounds of message passing  edge MLP input 137           CHANGED (was 73)
+       -> concatenate in pillar order  9 x 64 = 576 numbers         CHANGED (was 288)
+       -> head MLP                     9 complex PCA coefficients   same
+
+--> MINOR:
+       - train_step() takes the LR as an argument, so a cut doesn't
+         force a recompile.
+       - Each progress line now ends with the current LR, and each cut
+         gets its own line ("no improvement for N epochs -- LR -> ...").
+       - OUT_DIR is now
+         {N_SAMPLES}_Outputs_Compare_v7_with_absorption_with_local_field_GNN.
+         It is still set by hand, so change it along with the flags.
+
+Inputs expected in the working directory (same as compare_v6_GNN.py):
+    batch_sweep_3x3matrix.zip / batch_sweep_cache_3x3_matrix/
+    CDA_3x3_predicted_fields.npz  (the one made with CDA_field.py)
+    LPA_Gaussian.py  (for build_isolated_pillar_solver)
+    CDA_physics.py  (for coupling_matrix_um and solve_dipoles_batch)
+    t_of_d_cache.npz  -- optional; (re)written if missing/stale.
+
+Outputs (if run): summary.txt in
+./{N_SAMPLES}_Outputs_Compare_v7_{with|without}_absorption_{with|without}_local_field_GNN/

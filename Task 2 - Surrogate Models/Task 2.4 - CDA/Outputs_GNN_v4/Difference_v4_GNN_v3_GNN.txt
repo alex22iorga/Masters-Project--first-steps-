@@ -1,0 +1,88 @@
+This code is based on compare_v3_GNN.py!
+
+The one real change is a new per-node input: each pillar's CDA_physics
+coupled-dipole moment p. Everything else (data loading, split, 36-op
+augmentation, augmentation consistency check, residual PCA, graph, the 4
+edge hints, layer sizes, training settings) is compare_v3_GNN.py's,
+apart from comments.
+
+Changes in compare_v4_GNN.py compared to compare_v3_GNN.py, in order of
+importance:
+
+--> CDA COUPLED-DIPOLE MOMENT ADDED AS A NODE FEATURE (5 -> 7 per node).
+     node_features_raw() now also calls CDA_physics's solve_dipoles_batch() on
+     the same (n, 9) diameter matrix and appends Re p and Im p:
+
+         before: [d, Re t, Im t, Re r, Im r]                NF_DIM = 5
+         now:    [d, Re t, Im t, Re r, Im r, Re p, Im p]    NF_DIM = 7
+
+     What p is: solve_dipoles_batch() solves the 9x9 system (I - A) p = b
+     for each sample, with A_ij = alpha_i * G_xx(r_i - r_j) summed over
+     the periodic lattice images and b_i = alpha_i * E_inc. alpha comes
+     from alpha_proxy() = t(d) - t(70 nm), using the same t_of_d this
+     script uses for the t feature, so t and p start from the same
+     isolated-pillar physics and differ only in the coupling solve. t and
+     r describe each pillar on its own; p already includes the coupling
+     to the other 8 pillars and their periodic images. Called with
+     CDA_physics's defaults: d_min = 70 nm, E_inc = 1, n_rings = 256,
+     include_self_image = True, near_field_only = True. p is in arbitrary
+     units (EPS0_PROXY = 1); the standardization removes the overall
+     scale anyway.
+     How it enters the network:
+       - Standardized like the other node features: one mean/std per
+         feature, pooled over all 9 nodes and all (augmented) inner-train
+         rows (_NF_MEAN/_NF_STD: now 7 means, 7 stds).
+       - Only the node encoder's input grows: its first layer takes 7
+         inputs instead of 5. Parameters: 44,754 -> 44,818 (2 inputs x
+         32 hidden units = +64). Edge MLP, edge hints, message passing
+         and head are unchanged.
+       - Augmented rows: p is not copied over from the original sample
+         and relabeled. Like t and r, it is solved again from the
+         permuted diameters. The new check below verifies that the two
+         give the same result.
+       - Cost: one batched 9x9 solve per row in every node_features()
+         call: inner train (202,212 rows at 8192, solved twice, once for
+         _NF_MEAN/_NF_STD and once for X_inner_train, as for t and r),
+         inner dev and val. G (73 lattice sums) is rebuilt on every call.
+
+     One forward pass, compared with compare_v3_GNN.py:
+
+       9 diameters
+       -> node features (9 x 7)        [d, t, r, p as Re/Im]        CHANGED (was 9 x 5)
+       -> edge hints (72 x 4)          [gap, product, t-al, r-al]   same
+       -> node encoder                 32 numbers per pillar        input 5 -> 7
+       -> 3 rounds of message passing  edge MLP input 73            same
+       -> concatenate in pillar order  9 x 32 = 288 numbers         same
+       -> head MLP                     9 complex PCA coefficients   same
+
+--> NEW CDA DIPOLE EQUIVARIANCE CHECK (section 7, right after the
+     augmentation consistency check, inside the same
+     `if USE_AUGMENTATION:` block). The existing check only covers t and
+     r. Those come from single-pillar solves, so they move with their
+     pillar automatically. p comes from a coupled solve, so it is not
+     automatic that permuting the diameters and re-solving gives the same
+     p as solving once and relabeling. The check tests this directly on
+     the same 8 samples (train_idx[:8]), for each of the 35
+     non-identity ops:
+
+         err = |solve(d[:, perm]) - solve(d)[:, perm]| / |solve(d)|
+
+     (norm over the 9 pillars), averaged over the 8 samples. The worst op
+     is compared with AUG_VERIFY_TOL (5%). The expected relation is a
+     pure relabeling with no sign flip, the same convention that
+     field_op's flips use and that the first check already passes.
+     Differences from the existing check:
+       - Only the worst op is logged, not every op.
+       - A failure only logs a warning. Augmentation stays on and p stays
+         in the node features, whereas a failed augmentation check sets
+         USE_AUGMENTATION = False.
+
+Inputs expected in the working directory (same as compare_v3_GNN.py,
+plus CDA_physics.py):
+    batch_sweep_3x3matrix.zip / batch_sweep_cache_3x3_matrix/
+    LPA_3x3_predicted_fields.npz  (the one made with LPA_Gaussian.py)
+    LPA_Gaussian.py  (for build_isolated_pillar_solver)
+    CDA_physics.py  (for solve_dipoles_batch)
+    t_of_d_cache.npz  -- optional; (re)written if missing/stale.
+
+Outputs: summary.txt in ./{N_SAMPLES}_Outputs_Compare_v4_GNN/

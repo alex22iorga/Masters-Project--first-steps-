@@ -1,0 +1,87 @@
+This code is based on compare_v8_GNN.py!
+
+Two changes to the model and its training, plus one new log line:
+three whole-sample global features go straight into the head, the LR
+now resets to GNN_LR on every new best inner-dev error, and the
+inner-train field error is logged next to the inner-dev one as an
+overfitting check. Both feature flags (USE_ABSORPTION_FEATURE,
+USE_LOCAL_FIELD_FEATURE) are off in the saved file. They were on in
+compare_v8_GNN.py, so the saved runs are not like-for-like.
+Everything else (data loading, LPA/CDA sample matching, split, alpha_up
+fit on train_idx, the linearity check, 36-op augmentation and its
+consistency check, the pillar-position ground-truth check, inner split,
+residual PCA on inner_train_idx, the node features and 4 edge hints,
+graph, node encoder and message-passing sizes, plateau LR decay,
+gradient clip and the other training settings) is compare_v8_GNN.py's.
+
+Changes in compare_v9_GNN.py compared to compare_v8_GNN.py, in order of
+importance:
+ 
+--> GLOBAL FEATURES INTO THE HEAD (head input 576 -> 579).
+     global_features_raw() turns each sample's 9 diameters into 3
+     numbers, which are appended to the flattened node embeddings just
+     before the head MLP. They skip message passing, so the head no
+     longer has to rebuild these summaries from the pillar-ordered
+     readout:
+
+         [mean(d), std(d), mean(|t(d)|)]                     N_GLOBAL = 3
+
+       - Standardized with mean/std fit on the un-augmented inner-train
+         diameters. All three are unchanged by every AUG_OPS
+         permutation, so this gives the same values as fitting on the
+         augmented set.
+       - There is no flag for them. They are always on.
+       - Only the head's first layer grows (3 x 64 = 192 weights):
+         123,218 parameters with both flags off (was 123,026).
+
+     One forward pass, compared with compare_v8_GNN.py:
+
+       9 diameters
+       -> node features (9 x 5..10)    [d, t, r, (A), (E_local x/y)]  same
+       -> edge hints (72 x 4)          [gap, product, t-al, r-al]     same
+       -> global features (3)          [mean d, std d, mean |t|]      NEW
+       -> node encoder                 64 numbers per pillar          same
+       -> 3 rounds of message passing  edge MLP input 137             same
+       -> concatenate in pillar order  9 x 64 = 576 numbers           same
+       -> append global features       576 + 3 = 579 numbers          NEW
+       -> head MLP                     9 complex PCA coefficients     input 576 -> 579
+
+--> LR RESETS TO GNN_LR ON EVERY NEW BEST.
+     Before, a plateau cut stuck: once inner-dev improved again,
+     training carried on at the reduced LR. Now each new best sets the
+     LR back to GNN_LR and logs "new best -- LR reset". The plateau
+     decay itself (halve after every GNN_LR_PATIENCE epochs without
+     improvement) and early stopping are unchanged, so cuts no longer
+     build up across plateaus, and GNN_LR_MIN is never reached before
+     early stopping.
+
+--> INNER-TRAIN FIELD ERROR LOGGED (overfitting check).
+     The epoch-1 and every-10th-epoch log lines now show the inner-train
+     field error next to the inner-dev one, and the === GNN TRAINING ===
+     line adds the inner-train error at the best epoch. A widening gap
+     between the two is the overfitting signal.
+       - Same field_level_error as inner-dev, on the un-augmented
+         inner-train samples only, so the two are comparable. (The
+         "train loss" is over the augmented set in PCA-coefficient
+         units, so it is not.)
+       - Those samples are the first len(inner_train_idx) rows of the
+         augmented arrays (AUG_OPS[0] is the identity "e_t00", and
+         build_augmented() stacks blocks in AUG_OPS order), so they are
+         sliced, not recomputed.
+       - The periodic lines use the current params. The final line uses
+         best_params. Logging only: training, early stopping and
+         best_params are unaffected.
+
+--> MINOR:
+       - OUT_DIR is now {N_SAMPLES}_Outputs_Compare_v9_GNN. It no longer
+         names the flags, so runs with different flag settings write
+         to the same folder and overwrite each other's summary.txt.
+
+Inputs expected in the working directory (same as compare_v8_GNN.py):
+    batch_sweep_3x3matrix.zip / batch_sweep_cache_3x3_matrix/
+    CDA_3x3_predicted_fields.npz  (the one made with CDA_field_v2.py)
+    LPA_Gaussian.py  (for build_isolated_pillar_solver)
+    CDA_physics_v2.py  (for coupling_matrix_um and solve_dipoles_batch)
+    t_of_d_cache.npz  -- optional; (re)written if missing/stale.
+
+Outputs: summary.txt in ./{N_SAMPLES}_Outputs_Compare_v9_GNN/

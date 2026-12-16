@@ -1,0 +1,18 @@
+This code is based on compare_v5_XGBoost.py!
+
+Changes in compare_v6_XGBoost.py compared to compare_v5_XGBoost.py:
+
+--> RAW PILLAR DIAMETERS APPENDED TO THE U-FEATURES. surrogate_at() previously
+     built Xu_sub_train/Xu_sub_val from u_features() alone (the 36 physics-
+     derived [Re t, Im t, Re r, Im r] features). This version concatenates the
+     raw 9 pillar diameters onto that feature vector before standardizing --
+     for both the training subset (d_sub_train) and the validation set
+     (tidy_diams_nm[val_idx]) -- giving XGBoost(u) direct access to the
+     diameters themselves alongside the physics-derived t(d)/r(d) features.
+
+Inputs expected in the working directory (same as v5):
+    batch_sweep_3x3matrix.zip / batch_sweep_cache_3x3_matrix/
+    LPA_3x3_predicted_fields.npz
+    LPA.py  (for build_isolated_pillar_solver)
+
+Outputs: fig7_learning_curve.png + summary.txt in ./{N_SUB_OVERRIDE}_compare_v5_outputs/

@@ -1,0 +1,15 @@
+alpha_up = -19.99-20.28j, alpha_down = -28.04+0.4874j
+Cropped grids: up 67x67, down 67x67, samples = 4096
+Split: 3277 train / 819 val
+
+=== RESIDUAL PCA ===
+Residual PCA components (99.5%): 21
+Known-coefficient ceiling (best any surrogate can do): 4.87%
+Residual PCA components, augmented basis (99.5%): 21 (vs 21 unaugmented)
+Known-coefficient ceiling, augmented basis: 4.86% (unaugmented-basis ceiling: 4.87%)
+
+Full-augmented surrogate: 3277 base train samples x4 aug = 13108 rows, 21 residual PCA components
+  validation error:  up  30.9%   down  61.7%
+  in-sample error:   up  22.5%   down  46.4%
+  train/val gap:     up   8.3pp  down  15.3pp (near 0 in-sample + large gap = overfitting; small gap = generalizing)
+  ceiling comparison: unaugmented-basis 4.87%, augmented-basis 4.86%

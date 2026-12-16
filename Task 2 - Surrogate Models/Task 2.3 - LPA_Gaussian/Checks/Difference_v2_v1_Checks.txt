@@ -1,0 +1,58 @@
+This code is based on Checks_Before.py!
+
+Changes in Checks_Before_v2.py compared to Checks_Before.py, in order of importance:
+
+--> AUGMENTATION GROUP EXPANDED FROM 4 OPS TO THE FULL 36-OP POINT-GROUP x
+     TRANSLATION SYMMETRY (4x -> 36x training-set multiplier). v1's AUG_OPS
+     was just the 4 point-group ops ["e", "mx", "my", "c2"] (mirror/rotate
+     the 3x3 cell about its own center). This version treats the 3x3 cell
+     as one tile of an infinite periodic lattice and augments with every
+     point-op x lattice-translation combination instead: AUG_OPS is now
+     built as f"{p}_t{sr}{sc}" for p in POINT_OPS (same 4 ops) and (sr, sc)
+     in the 9 translations (0-2 pillar-pitches in each direction) -- 4x9 =
+     36 ops total. This required:
+       - _parse_op(op): new helper, splits "mx_t12" -> ("mx", 1, 2).
+       - diam_perm(op): now translates a pillar's position first (mod 3),
+         then applies the point-op to the translated position, instead of
+         applying the point-op directly. Also gained an explicit
+         `else: raise KeyError(op)` -- v1's diam_perm had no such branch,
+         so an unrecognized op would have hit an UnboundLocalError on
+         `rs`/`cs` instead of a clean KeyError.
+       - periodic_shift(): new function. Wraps a complex field by
+         (shift_x, shift_y) via RegularGridInterpolator against the TRUE
+         physical lattice period LATTICE_PERIOD_UM = 3*PITCH_NM/1000, not
+         x[-1]-x[0] -- the latter falls short of the true period since
+         crop_to_bounds trims to the nearest grid point inside the LPA
+         window, and wrapping on that shorter span would silently
+         mis-locate every wrapped sample by the shortfall.
+       - field_op(field2d, op, x, y): gained the (x, y) grid-coordinate
+         parameters; after the point-op flip, if (sr, sc) != (0, 0) it now
+         calls periodic_shift() to apply the translation. All call sites
+         (augmentation consistency checks in sections 7 and 7b, the
+         residual-PCA-under-augmentation diagnostic in 8b, and the
+         augmented training-set builder before section 9) updated to pass
+         x_coords_up/y_coords_up or x_coords_down/y_coords_down.
+       - PITCH_NM (and the new LATTICE_PERIOD_UM) added at the top of
+         section 5, since periodic_shift needs it there.
+     AUG_OPS[0] is still guaranteed to be the true identity ("e_t00", since
+     "e" is first in POINT_OPS and (0,0) is first in TRANSLATIONS) --
+     preserving the invariant the augmentation consistency check relies on
+     via AUG_OPS[1:].
+
+--> NEW SECTION 8c: independent per-monitor residual PCA (diagnostic only;
+     does not change res_comps/C_train used downstream). Adds
+     residual_pca_solo(), fit separately on the up-only and down-only
+     residual blocks, and compares their combined component count/ceiling
+     against the shared [up|down] basis from section 8 -- shows whether
+     combining both monitors into one PCA saves components (shared
+     structure) or costs components/error versus fitting each monitor on
+     its own.
+
+--> SOLVER MODULE SWAPPED: LPA_new -> LPA_Gaussian.
+
+Inputs expected in the working directory (same as v1, except the solver module):
+    batch_sweep_3x3matrix.zip / batch_sweep_cache_3x3_matrix/
+    LPA_3x3_predicted_fields.npz
+    LPA_Gaussian.py  (for build_isolated_pillar_solver)
+
+Outputs: summary.txt in ./{N_SAMPLES}_Outputs_Checks_Before/

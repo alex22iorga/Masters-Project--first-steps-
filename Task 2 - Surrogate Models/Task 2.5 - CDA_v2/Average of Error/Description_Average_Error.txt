@@ -1,0 +1,29 @@
+Ensemble check: does averaging the predictions of several trained GNN surrogates
+beat each one alone? Scored on the validation set, with no retraining.
+
+Each compare_v*_GNN.py run (compare_v10_GNN.py onward) saves in
+OUT_DIR/gnn_model/ its residual-PCA basis (model_data.npz) and its predicted
+residual-PCA coefficients for the validation designs (val_fields.npz:
+C_val_pred), next to the Tidy3D targets and the alpha_up*CDA reference fields.
+That is enough to rebuild each run's predicted residual without the model:
+    residual(d) = res_mean + C_val_pred(d) @ res_comps
+
+What Average_Error.py does:
+1. Loads the runs listed in RUNS and checks that they share the same validation
+   split, Tidy3D targets and reference fields. If they don't, they can't be combined.
+2. Rebuilds each run's predicted residual with its own PCA basis.
+3. Averages the runs' predicted residuals, all with equal weight.
+4. Prints the mean / median validation error of each run and of the average,
+   using the training script's two metrics:
+   - residual: ||predicted - true residual|| / ||true residual - res_mean||
+     (each run uses its own res_mean; the average uses the mean of the runs' res_mean)
+   - full-field: ||alpha_up*CDA + predicted residual - Tidy3D|| / ||Tidy3D||
+   The full-field metric divides by the same thing on every row, so it is the
+   cleaner comparison.
+
+Averaging only helps as far as the runs make different errors. The part of the
+error that every run shares stays; only each run's own part gets smaller.
+Nothing is fitted on the validation set, but choosing runs or weights based on
+this table would be fitting to it.
+
+Only numpy. It reads the saved files and changes nothing.

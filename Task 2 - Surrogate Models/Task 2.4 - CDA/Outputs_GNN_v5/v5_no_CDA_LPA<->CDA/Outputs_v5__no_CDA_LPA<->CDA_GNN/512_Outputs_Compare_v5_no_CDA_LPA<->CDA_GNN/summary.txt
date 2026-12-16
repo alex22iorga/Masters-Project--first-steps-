@@ -1,0 +1,85 @@
+Split: 410 train / 102 val
+alpha_up = -5.39-3.133j
+Cropped grids: up 67x67, samples = 512
+
+=== LINEARITY CHECK: u-features -> CDA field (informative, not pass/fail) ===
+CDA-field PCA components (99.5% of variance): 8
+u-feature dim: 36 (Re/Im t x9, Re/Im r x9)
+Linear-fit val error (u -> CDA field): 159.913%
+PCA truncation floor (true coeffs): 8.127%
+EXPECTED for a coupled solve (159.91% vs floor 8.13%): CDA's field is not linear in isolated-pillar u-features, unlike LPA's -- this measures how much inter-pillar coupling u-features alone miss, it is NOT a pipeline-bug signal the way it was for LPA.
+
+=== AUGMENTATION CONSISTENCY CHECK ===
+  op 'e_t01': mean rel error = 122.10% (baseline 159.91%)
+  op 'e_t02': mean rel error = 114.45% (baseline 159.91%)
+  op 'e_t10': mean rel error = 104.48% (baseline 159.91%)
+  op 'e_t11': mean rel error = 108.57% (baseline 159.91%)
+  op 'e_t12': mean rel error = 103.51% (baseline 159.91%)
+  op 'e_t20': mean rel error = 117.40% (baseline 159.91%)
+  op 'e_t21': mean rel error = 125.39% (baseline 159.91%)
+  op 'e_t22': mean rel error = 118.12% (baseline 159.91%)
+  op 'mx_t00': mean rel error = 103.47% (baseline 159.91%)
+  op 'mx_t01': mean rel error = 132.36% (baseline 159.91%)
+  op 'mx_t02': mean rel error = 116.81% (baseline 159.91%)
+  op 'mx_t10': mean rel error = 102.18% (baseline 159.91%)
+  op 'mx_t11': mean rel error = 99.87% (baseline 159.91%)
+  op 'mx_t12': mean rel error = 113.41% (baseline 159.91%)
+  op 'mx_t20': mean rel error = 140.83% (baseline 159.91%)
+  op 'mx_t21': mean rel error = 109.09% (baseline 159.91%)
+  op 'mx_t22': mean rel error = 109.14% (baseline 159.91%)
+  op 'my_t00': mean rel error = 123.53% (baseline 159.91%)
+  op 'my_t01': mean rel error = 112.01% (baseline 159.91%)
+  op 'my_t02': mean rel error = 108.23% (baseline 159.91%)
+  op 'my_t10': mean rel error = 107.57% (baseline 159.91%)
+  op 'my_t11': mean rel error = 129.90% (baseline 159.91%)
+  op 'my_t12': mean rel error = 98.14% (baseline 159.91%)
+  op 'my_t20': mean rel error = 107.22% (baseline 159.91%)
+  op 'my_t21': mean rel error = 110.78% (baseline 159.91%)
+  op 'my_t22': mean rel error = 126.99% (baseline 159.91%)
+  op 'c2_t00': mean rel error = 115.45% (baseline 159.91%)
+  op 'c2_t01': mean rel error = 117.12% (baseline 159.91%)
+  op 'c2_t02': mean rel error = 112.19% (baseline 159.91%)
+  op 'c2_t10': mean rel error = 110.92% (baseline 159.91%)
+  op 'c2_t11': mean rel error = 109.37% (baseline 159.91%)
+  op 'c2_t12': mean rel error = 110.48% (baseline 159.91%)
+  op 'c2_t20': mean rel error = 121.44% (baseline 159.91%)
+  op 'c2_t21': mean rel error = 110.06% (baseline 159.91%)
+  op 'c2_t22': mean rel error = 112.63% (baseline 159.91%)
+Augmentation check passed (errors within 5pp of the 159.91% linearity floor).
+
+=== GNN INNER SPLIT ===
+Inner train / dev (drawn from the 410-sample training set; val_idx untouched): 351 / 59
+
+=== RESIDUAL PCA ===
+Residual PCA components (99.5%): 9
+Known-coefficient ceiling (best any surrogate can do): 0.87%
+Pillar-position ground-truth check passed (TRANSPOSED = True, max error 0 nm)
+
+=== GNN GRAPH STRUCTURE ===
+9 nodes, 72 directed edges (all pairs, incl. diagonals), 3 static edge features
+Inner-train augmented: 351 -> 12636 samples (x36)
+Residual-PCA target dim: 9 complex modes (18 real outputs)
+[   44.2s]   epoch 1/600: train loss 0.8161, inner-dev field err 77.39% (best 77.39% @ epoch 1)
+[   53.3s]   epoch 10/600: train loss 0.1970, inner-dev field err 34.82% (best 34.52% @ epoch 8)
+[   63.3s]   epoch 20/600: train loss 0.1664, inner-dev field err 34.03% (best 33.72% @ epoch 17)
+[   73.0s]   epoch 30/600: train loss 0.1439, inner-dev field err 33.98% (best 33.39% @ epoch 27)
+[   83.0s]   epoch 40/600: train loss 0.1271, inner-dev field err 34.11% (best 33.39% @ epoch 27)
+[   93.3s]   epoch 50/600: train loss 0.1140, inner-dev field err 34.44% (best 33.39% @ epoch 27)
+[  103.4s]   epoch 60/600: train loss 0.1035, inner-dev field err 34.77% (best 33.39% @ epoch 27)
+[  114.0s]   epoch 70/600: train loss 0.0955, inner-dev field err 34.37% (best 33.39% @ epoch 27)
+[  124.1s]   epoch 80/600: train loss 0.0869, inner-dev field err 34.24% (best 33.39% @ epoch 27)
+[  131.1s]   early stop at epoch 87 (no improvement for 60 epochs)
+
+=== GNN TRAINING ===
+44754 parameters. Best inner-dev field error: 33.39% (epoch 27)
+
+=== VALIDATION RESULTS (field-level error, v1 metric, up monitor only) ===
+                  Model | mean err % |  median %
+------------------------------------------------
+ GNN (all-pairs, joint) |     33.76% |    32.14%
+           Predict mean |    100.00% |   100.00%
+------------------------------------------------
+       Ceiling (true C) |      0.87% |     0.76%
+(100% == predicting the training mean; compare against grouped_comparison_XGBoost.py / grouped_comparison_RBF.py's tables)
+(down monitor dropped entirely -- up monitor only, see section 1)
+(model selection here is a single grouped train/inner-dev split, not full k-fold CV -- see section 7b -- since retraining a neural net per CV fold is far more expensive than for trees/kernel ridge; val_idx itself was never touched during training or early stopping)

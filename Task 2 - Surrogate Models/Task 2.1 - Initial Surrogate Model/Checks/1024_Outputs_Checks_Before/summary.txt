@@ -1,0 +1,70 @@
+alpha_up = -19.95-20.08j, alpha_down = -28.66+0.7641j
+Cropped grids: up 67x67, down 67x67, samples = 1024
+t(d) phase span over [70.0, 170.0] nm: 0.95 x 2pi
+r(d) phase span over [70.0, 170.0] nm: 1.05 x 2pi
+Design check: mean pairwise level-occupancy chi-square = 111.48 (i.i.d.-random reference over the SAME 11-level marginal: mean 119.77, range [111.05, 129.04] over 200 synthetic draws)
+  -> real design sits at the 0th percentile (lower = more evenly covered pairwise, i.e. Sobol/LHS-like; ~50th = indistinguishable from i.i.d. over these 11 discrete levels).
+  VERDICT: existing design already shows pairwise stratification structure beyond i.i.d.
+Split: 819 train / 205 val
+
+=== NULL TEST: u-features -> LPA field (must be ~0%) ===
+LPA PCA components (99.5% of COMBINED up+down variance): 12
+u-feature dim: 36 (Re/Im t x9, Re/Im r x9)
+Null-test val error (linear, u -> LPA field): 7.009%  [combined]
+  up monitor (depends on t):   0.093%  (basis floor: 0.093%)
+  down monitor (depends on r): 37.507%  (basis floor: 37.507%)
+PCA truncation floor (true coeffs, combined): 7.009%
+NULL TEST PASSED (per-monitor): pipeline is consistent; LPA is linear in u-features as expected.
+
+=== NULL TEST (SCALED-PCA VARIANT): per-monitor normalization before PCA ===
+up_scale = 20.87, dn_scale = 3.921 (ratio 5.32)
+LPA PCA components (scaled, 99.5% of per-monitor-normalized variance): 14  (baseline was 12)
+Null-test val error (scaled): 0.000%  [combined]  (baseline 7.009%)
+  up monitor:   0.000%  (basis floor 0.000%)   [baseline: 0.093% / floor 0.093%]
+  down monitor: 0.000%  (basis floor 0.000%)   [baseline: 37.507% / floor 37.507%]
+  -> per-monitor scaling narrows the down-monitor basis floor by 37.51 pts. Confirms the hypothesis -- port the scaled-PCA approach into WORKING___comparison_512_ridge.py.
+
+=== AUGMENTATION CONSISTENCY CHECK (up-monitor slice only) ===
+  op 'mx': mean rel error = 0.05%
+  op 'my': mean rel error = 0.06%
+  op 'c2': mean rel error = 0.07%
+Augmentation check passed (up-monitor slice).
+
+=== AUGMENTATION CONSISTENCY CHECK (scaled-PCA variant, up-monitor slice only) ===
+  op 'mx': mean rel error = 0.00%
+  op 'my': mean rel error = 0.00%
+  op 'c2': mean rel error = 0.00%
+Augmentation check (scaled variant) passed (up-monitor slice).
+
+=== RESIDUAL PCA ===
+Residual PCA components (99.5%): 21
+Known-coefficient ceiling (best any surrogate can do): 5.36%
+  up monitor:   1.23%
+  down monitor: 9.35%
+  residual up_scale = 22.08, dn_scale = 15.05 (ratio 1.47)
+Residual PCA components (scaled): 21  (baseline was 21)
+Known-coefficient ceiling (scaled): 5.38%  (baseline 5.36%)
+  up monitor:   1.60%  [baseline: 1.23%]
+  down monitor: 9.30%  [baseline: 9.35%]
+  -> scaling did not meaningfully improve the down-monitor residual floor (gain +0.05 pts, up-monitor cost +0.37 pts). Unlike the LPA basis, this does not look like a scale-allocation artifact -- likely genuine down-monitor complexity. Do not port the scaled-PCA fix here.
+
+=== RESIDUAL PCA CEILING UNDER AUGMENTATION (per-op, diagnostic) ===
+  op 'mx': residual-basis ceiling on flipped train copies = 5.10%  (unaugmented val ceiling: 5.36%)
+  op 'my': residual-basis ceiling on flipped train copies = 4.86%  (unaugmented val ceiling: 5.36%)
+  op 'c2': residual-basis ceiling on flipped train copies = 5.10%  (unaugmented val ceiling: 5.36%)
+Augmented training set: 819 -> 3276 samples (x4)
+
+[shape check] d_train_nm: (3276, 9) Uu_train_raw: (3276, 36) Xu_train: (3276, 36) Xu_val: (205, 36)
+fraction of samples with >=1 extreme pillar: 0.847
+mean extreme pillars per sample: 1.65
+
+=== INJECTIVITY CHECK: t(d), r(d) separation across allowed diameters ===
+5 closest diameter pairs (dist, d_i, d_j):
+    0.3045     70 nm  &    80 nm
+    0.3711     70 nm  &   170 nm
+    0.3799     80 nm  &    90 nm
+    0.4880     90 nm  &   100 nm
+    0.6143    100 nm  &   110 nm
+Smallest distance overall:        0.3045  (70&80 nm)
+Smallest among ADJACENT diameters: 0.3045
+If the overall smallest pair isn't also an adjacent pair, or is much smaller than the adjacent minimum, two non-adjacent diameters are landing close together in (t,r) -- real ambiguity in the features.

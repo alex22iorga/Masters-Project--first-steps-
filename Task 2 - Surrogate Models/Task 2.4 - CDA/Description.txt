@@ -1,0 +1,21 @@
+This folder holds the first experiments that use the coupled-dipole approximation (CDA)
+instead of, or alongside, the LPA.
+
+Folders:
+- "CDA": CDA_physics.py solves the coupled-dipole system for each sample (the GNN scripts
+  import it). CDA_field.py turns the dipole moments into a predicted up-monitor field for
+  every Tidy3D sample and writes CDA_3x3_predicted_fields.npz. Each has its own description.
+- "CDA_comparison": checks which reference (LPA only, LPA+CDA, LPA+CDA with a joint fit,
+  CDA only) leaves a Tidy3D residual that PCA compresses best, on 1024 samples.
+- "Checks": the checks to run before any GNN code, now with a coupling check: does the
+  Tidy3D - LPA residual grow with how much a pillar's diameter differs from its neighbours'?
+- "Outputs_GNN_v4" to "Outputs_GNN_v7": GNN scripts and their outputs. Each folder has a
+  Difference_*.txt against the script it was built from.
+    - v4: adds each pillar's CDA dipole moment p as a node feature. Run at 8192.
+    - v5: fixes two data leaks in v4, in four variants (with or without p, LPA or CDA as
+      the reference field). Only the two without p were run.
+    - v6: built on the v5 variant without p that uses the CDA reference. Adds optional
+      absorption and local-field node features. Three 8192 runs: both features, absorption
+      only, local field only.
+    - v7: training changes only (LR decay, gradient clipping, wider hidden layer). Never run;
+      work moved to the vector CDA in Task 2.5.

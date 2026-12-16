@@ -1,0 +1,147 @@
+This code is based on compare_v4_GNN.py!
+
+The real changes are two leak fixes: two fits that used to see more data
+than they should now see only the subset they belong to. The LPA scale
+alpha_up is fit on train_idx instead of on every sample, and the
+residual-PCA basis is fit on inner_train_idx instead of on all of
+train_idx. Also, two checks that used to only log a warning now stop
+the run. Everything else (data loading, split seeds, 36-op
+augmentation, the augmentation consistency check, the CDA dipole
+equivariance test itself, the 7 node features including p, the 4 edge
+hints, graph, layer sizes, training settings) is compare_v4_GNN.py's,
+apart from comments and the order of some log lines.
+
+Changes in compare_v5_GNN.py compared to compare_v4_GNN.py, in order of
+importance:
+
+--> alpha_up IS NOW FIT ON THE TRAINING SPLIT ONLY (val leak fixed).
+     The train/val split used to be section 4. It is now in section 2,
+     right after the LPA regridding and before the scale fit. The seed
+     and logic are the same, so train_idx and val_idx match
+     compare_v4_GNN.py.
+
+         before: fit_global_scale(reference_fields_up, tidy_fields_up)
+         now:    fit_global_scale(reference_fields_up[train_idx],
+                                  tidy_fields_up[train_idx])
+
+     Why it was a leak: alpha_up is the one complex number that scales
+     the LPA field to Tidy3D's amplitude, and every sample's regression
+     target is built from it (residual = Tidy3D - alpha_up * LPA).
+     Fitting it on all samples meant the val samples' own Tidy3D fields
+     helped set the targets that the final val error is scored against.
+     It is one number fit over thousands of samples, so the leak was
+     small, but it went straight into the val targets. Val is now fully
+     held out.
+     What changes downstream:
+       - alpha_up itself (-19.99-20.29j in compare_v4_GNN.py's 8192 run)
+         moves slightly, and so do every residual, the residual PCA, the
+         GNN targets and the final errors.
+       - The null test and the augmentation consistency check give the
+         same numbers as before. Both are relative errors of a linear
+         fit to the scaled LPA field, so a different global scale
+         cancels out.
+
+--> THE RESIDUAL-PCA BASIS IS NOW FIT ON inner_train_idx ONLY (inner-dev
+     leak fixed). The inner train/dev split used to be at the top of
+     section 10. It is now its own section 7b, between the CDA dipole
+     equivariance check and the residual PCA. The grouped_folds call
+     and seed are the same, so inner_train_idx and inner_dev_idx match
+     compare_v4_GNN.py (5617 / 937 at 8192).
+
+         before: pca_fit(residual_matrix[train_idx])         6554 samples at 8192
+         now:    pca_fit(residual_matrix[inner_train_idx])   5617 samples at 8192
+
+     Why it was a leak: res_mean and res_comps are also used to compute
+     the inner-dev field error, and that error drives early stopping
+     (best epoch and when to stop). With inner_dev's own residuals
+     inside the basis, those samples were represented better than
+     unseen ones would be, so the early-stopping score was optimistic.
+     val_idx was never in the basis in either script.
+     What changes downstream:
+       - res_mean, res_comps and n_modes come from 5617 samples instead
+         of 6554. n_modes is picked again by the 99.5% threshold (9 in
+         compare_v4_GNN.py's 8192 run), so it can change. If it does,
+         the head's output layer (2 x n_modes) and the parameter count
+         (44,818) change with it.
+       - The known-coefficient ceiling on val is computed in the new
+         basis, so it can shift too (1.29% in compare_v4_GNN.py's 8192
+         run).
+
+     Which samples each fit sees:
+
+       fit                              compare_v4_GNN.py    compare_v5_GNN.py
+       alpha_up                         all samples          train_idx          CHANGED
+       LPA PCA + null-test regression   train_idx            train_idx
+       residual PCA (mean, basis, n)    train_idx            inner_train_idx    CHANGED
+       node / edge feature mean, std    inner train (aug.)   inner train (aug.)
+       y_scale (per-output loss scale)  inner train (aug.)   inner train (aug.)
+       early stopping                   inner_dev            inner_dev
+       final error                      val_idx              val_idx
+
+--> A FAILED LPA MATCH NOW STOPS THE RUN. For each Tidy3D sample,
+     match_lpa_sample() finds the LPA sample whose 9 diameters are
+     closest (Euclidean distance, nm). If the closest one is more than
+     tol_nm = 1 nm away:
+
+         before: logs a WARNING and uses that nearest LPA sample anyway
+         now:    raises RuntimeError
+
+     Continuing would silently build that sample's residual label from
+     another design's LPA field. compare_v4_GNN.py's 8192 summary.txt
+     has no such warning, so this change would not have stopped that
+     run.
+
+--> A FAILED CDA DIPOLE EQUIVARIANCE CHECK NOW STOPS THE RUN. The test is
+     unchanged (same 8 samples, 35 ops, 5% tolerance, only the worst op
+     logged). On failure:
+
+         before: logs a warning; training continues with p in the node
+                 features
+         now:    logs a reworded warning, then raises RuntimeError
+
+     The new message explains why a failure matters. The check compares
+     CDA_physics.py with itself (a solve on permuted diameters vs. one
+     solve relabeled), so it tests CDA_physics.py's own pillar-position
+     convention (its own PILLAR_ORDER_TRANSPOSED), not this file's.
+     compare_v4_GNN.py's message said a failure affects only the
+     augmented rows. The new one says p is then likely wrong for every
+     sample. The augmentation consistency check is unchanged: a failure
+     there still only sets USE_AUGMENTATION = False.
+
+--> TRAINING PROGRESS IS NOW WRITTEN TO summary.txt. The per-epoch line
+     (epoch 1, then every 10th epoch) and the early-stop line used
+     stage(), which only prints to the console. They now use log() with
+     the same elapsed-time prefix added by hand, so they are also saved
+     in summary.txt. The "Training GNN: ... parameters, ... rows" line
+     still uses stage() (console only). "=== GNN TRAINING ===" is
+     logged after the training loop, so in summary.txt these lines come
+     just above that header.
+
+--> MINOR:
+       - align() in edge_pair_features_raw() (the t-/r-alignment edge
+         hints) now divides by |A| + |B| + 1e-12 instead of |A| + |B|.
+         This only prevents a 0/0 when both responses are exactly zero.
+         For any realistic t and r the value is unchanged.
+       - OUT_DIR is now {N_SAMPLES}_Outputs_Compare_v5_GNN.
+       - Log order in summary.txt: "Split: ..." is now the first line
+         (before "alpha_up = ..."). The "=== GNN INNER SPLIT ===" block
+         now comes right before "=== RESIDUAL PCA ===" instead of after
+         "=== GNN GRAPH STRUCTURE ===".
+       - Section headings: section 4 is now just a comment pointing to
+         section 2, section 10 holds only the per-node features, and the
+         last note under the validation table points to section 7b
+         instead of section 10.
+       - Comments only: "XGBoost/RBF" -> "xgb_fit_predict/
+         rbf_fit_predict", "XGBoost's u_features()" -> "XGBoost_up.py's
+         u_features()", the two comments on _init_linear removed, and
+         new comments explaining the two moved splits.
+
+Inputs expected in the working directory (same as compare_v4_GNN.py):
+    batch_sweep_3x3matrix.zip / batch_sweep_cache_3x3_matrix/
+    LPA_3x3_predicted_fields.npz  (the one made with LPA_Gaussian.py)
+    LPA_Gaussian.py  (for build_isolated_pillar_solver)
+    CDA_physics.py  (for solve_dipoles_batch)
+    t_of_d_cache.npz  -- optional; (re)written if missing/stale.
+
+Outputs: summary.txt in ./{N_SAMPLES}_Outputs_Compare_v5_GNN/ (now also
+holds the training progress lines)

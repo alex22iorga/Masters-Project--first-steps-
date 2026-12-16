@@ -1,0 +1,47 @@
+This code is based on v3_XGBoost!
+
+It is crucial to observe that the results prove overfitting is not a real problem here!
+
+Changes in compare_v4_XGBoost.py compared to compare_v3_XGBoost.py, in order of importance:
+
+--> Added os.environ["VECLIB_MAXIMUM_THREADS"] = "1" at the very top of the
+     file, before numpy/Accelerate initialize their BLAS thread pool. Works
+     around a SIGSEGV in Apple's Accelerate framework (this machine's
+     BLAS/LAPACK backend) that crashed v3 ~2.5h into an overnight
+     run doing repeated pca_fit() / np.linalg.svd() calls (SIGSEGV in
+     libBLAS.dylib's _dispatch_apply_invoke, a known GCD reentrancy bug).
+     This file shares that same pca_fit()/np.linalg.svd() call path, so
+     forcing single-threaded BLAS avoids the crash here too.
+
+ --> Previously this file swept the surrogate over several base training-set
+  sizes (0.2x .. 1.0x of train_idx) to plot a learning curve; the
+  fully-augmented (all base train samples x4 symmetry ops) result was just
+  the last, most expensive point of that sweep. The sweep over smaller sizes is removed entirely
+  (only the fully-augmented point is computed). Figure 7 is now a single
+  point (both monitors) against the ceiling reference lines.
+
+--> Added build_augmented() (section 5, shared helper): the augmentation
+     loop, now used only by the full-data run (previously also shared with
+     the removed per-subsample sweep).
+
+--> Added section 7b: a second "known-coefficient ceiling" computed from a
+     PCA basis fit on the fully-augmented training set, reported alongside
+     the original unaugmented-basis ceiling (both plotted).
+
+--> Added section 8b, full_augmented_surrogate(): runs the XGBoost(u)
+     surrogate once on ALL base training samples x4 aug (no subsampling),
+     reporting val error, in-sample (training) error, and the train/val gap
+     as an overfitting signal.
+
+--> xgb_fit_predict now also returns in-sample predictions (extra .predict()
+     calls on already-fit models, not extra fits).
+
+--> Free memory from the LPA arrays, which are no longer needed after regridding.
+
+Inputs expected in the working directory:
+    - batch_sweep_3x3matrix.zip / 
+    - batch_sweep_cache_3x3_matrix/,
+    - LPA_3x3_predicted_fields.npz
+    - LPA.py (for build_isolated_pillar_solver)
+
+Outputs: fig7_learning_curve.png + summary.txt in ./compare_v4_xgboost_outputs/

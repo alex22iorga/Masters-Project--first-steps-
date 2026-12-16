@@ -1,0 +1,239 @@
+This code is based on compare_v8_XGBoost.py!
+
+Structurally, compare_v2_GNN.py is compare_v8_XGBoost.py with the
+regression model swapped out:
+
+  - Sections 1-8 are unchanged: Tidy3D/LPA loading, regrid/alpha-scale/
+    crop, t(d)/r(d) and u_features(), train/val split, augmentation
+    machinery, grouped_folds(), NULL TEST, augmentation consistency check
+    and residual PCA. Same up-monitor-only pipeline, same seed, same
+    train_idx/val_idx, same residual-PCA basis (fit on the unaugmented
+    train_idx) and same field-level error metric, so the validation
+    errors of the two scripts are directly comparable (the ceilings in
+    the two sets of summaries match at every sample size).
+
+  - Section 5c (the hand-made coupling features) and everything after the
+    known-coefficient ceiling in section 8 are replaced. The XGBoost
+    training-set builder, its five feature sets, the XGBoost model code
+    and its five fits are gone; new sections 9-12 build the pillar graph,
+    an inner train/dev split, the GNN and its training loop. The results
+    table at the end is essentially the same code, run over one model.
+
+
+HOW THE GNN WORKS
+
+The idea: treat the 3x3 metasurface as what it physically is -- 9 pillars
+(nodes) that act on each other (edges). Each pillar starts out described
+only by itself. The network then lets the pillars exchange "messages" for
+a few rounds, so that by the end each pillar's description also contains
+how the other pillars affect it. The prediction is read off those 9 final
+descriptions. The coupling is learned from the data, instead of being
+written down by hand as in the XGBoost script's coupling_features().
+
+One forward pass (gnn_forward()), for one sample:
+
+    9 diameters
+      -> node features (9 x 5)         [d, Re t, Im t, Re r, Im r] per pillar
+      -> node encoder                  a 32-number embedding per pillar
+      -> 3 rounds of message passing   embeddings updated from the others
+      -> concatenate in pillar order   9 x 32 = 288 numbers
+      -> head MLP                      18 reals = 9 complex PCA coefficients
+      -> pca_reconstruct()             residual field, as for XGBoost
+
+ 1. THE GRAPH (section 9). Fixed and identical for every sample; only the
+    diameters on the nodes change between samples and under augmentation.
+     - 9 nodes, one per pillar, placed with the same _pos() mapping the
+       augmentation consistency check validates at runtime:
+       x = (k//3 - 1) * PITCH_NM, y = (k%3 - 1) * PITCH_NM.
+
+                 x = -225     0     +225 nm
+         y = +225      2      5      8
+         y =    0      1      4      7
+         y = -225      0      3      6
+
+     - 72 directed edges: every ordered (sender, receiver) pair of
+       different pillars, i.e. all 36 pillar pairs in both directions
+       (12 side-by-side, 8 diagonal, 6 two apart in a row or column,
+       8 knight's-move, 2 opposite corners). No self-edges.
+     - 3 static features per edge (EDGE_STATIC_RAW): the signed
+       displacement dx, dy from sender to receiver, and the distance, all
+       divided by PITCH_NM (side-by-side = 1, diagonal = 1.41, opposite
+       corners = 2.83). Direction is kept, not just distance: with an
+       Ex-polarized source, a neighbor along x couples differently from
+       one along y at the same distance, and the sign tells a pillar which
+       side the neighbor is on, which changes where its effect lands in
+       the field.
+
+ 2. NODE FEATURES (node_features(), section 10). Each node gets 5
+    numbers: its diameter and its isolated-pillar response Re t(d),
+    Im t(d), Re r(d), Im r(d), from the same interpolants as
+    u_features(). Over the 9 nodes these are the same 45 numbers as the
+    XGBoost u+d feature set, arranged as a (9, 5) table instead of one
+    flat vector. They are standardized with ONE mean/std per feature,
+    pooled over all 9 nodes (5 means, 5 stds), because the encoder below
+    uses the same weights for every node and should see one consistent
+    scale.
+
+ 3. NODE ENCODER. A small MLP (5 -> 32 -> 32, GELU), with the same weights
+    for all 9 pillars, maps each node's 5 features to a 32-number
+    embedding h_k (GNN_HIDDEN = 32). At this point h_k only knows about
+    pillar k itself.
+
+ 4. MESSAGE PASSING, repeated GNN_MP_LAYERS = 3 times, each round with its
+    own weights:
+     a) Message: for every edge sender s -> receiver r, an edge MLP
+        (69 -> 32 -> 32) computes a 32-number message from
+        [h_s, h_r, dx, dy, distance, d_s, d_r] (32 + 32 + 3 + 1 + 1 = 69
+        inputs): what both pillars currently know, where they sit
+        relative to each other, and their two standardized diameters
+        (fed in again at every round, not only through h). That is enough
+        for the network to work out gap-like quantities such as
+        pitch - (d_s + d_r)/2 by itself, if they help.
+     b) Aggregate: each pillar averages the 8 messages it receives
+        (AGG_SEL, a fixed 9 x 72 matrix holding 1/8 wherever edge e ends
+        at node i, applied as a single einsum).
+     c) Update: a node MLP (64 -> 32 -> 32) takes [h_k, averaged message],
+        and its output is ADDED to h_k (residual update, h <- h + ...),
+        so each round refines the embedding instead of overwriting it.
+    Because every pillar is connected to every other one, the first round
+    already lets each pillar hear from all 8 others. Rounds 2 and 3 add
+    depth, not reach: a message can now carry what the sender learned
+    from its own neighbors in the round before, e.g. the center's effect
+    on an edge pillar, passed on to a corner (loosely like multiple
+    scattering between pillars).
+
+ 5. READOUT HEAD. The 9 final embeddings are concatenated in the fixed
+    pillar order k = 0..8 (288 numbers) and fed to a head MLP
+    (288 -> 64 -> 64 -> 18, GELU) that outputs all 9 complex residual-PCA
+    coefficients at once, as [Re_0..Re_8, Im_0..Im_8]. stacked_to_complex()
+    and pca_reconstruct() then turn them into the residual field, exactly
+    as for XGBoost. The readout is deliberately NOT a sum or mean over the
+    nodes: swapping the center pillar's diameter with a corner's changes
+    the field, so the head has to know which embedding belongs to which
+    position.
+
+ 6. SYMMETRY. Nothing in the architecture enforces the mx/my/c2
+    symmetries (the signed displacements and the fixed readout order both
+    break them). As in the XGBoost script, the model learns them from the
+    x4 augmented training rows.
+
+ 7. SIZE. 44,370 trainable parameters (with the 9 residual-PCA modes that
+    every run here produced): node encoder 1,248; each message-passing
+    round 6,432 (x3 = 19,296); head 23,826, over half of the total.
+
+ 8. TRAINING (section 12).
+     - Loss: mean squared error over the 18 real outputs, each divided by
+       its own inner-train std first (make_loss_fn()), so every PCA mode
+       carries equal weight in the loss.
+     - Optimizer: Adam (lr 1e-3) with decoupled weight decay 1e-4,
+       hand-written in adam_init()/adam_step() because optax/flax are not
+       installed. He-normal weight init, zero biases. Gradients come from
+       jax.value_and_grad(), and the training step is compiled with
+       jax.jit.
+     - Mini-batches of 256 rows, reshuffled every epoch (seed GNN_SEED).
+     - After every epoch, the field-level error on the inner-dev split is
+       computed (the same metric as the final results table), and the
+       parameters from the best epoch so far are kept. Training stops
+       after 60 epochs without improvement (GNN_PATIENCE) or at 600
+       epochs (GNN_MAX_EPOCHS), whichever comes first.
+     - The kept best-epoch parameters then predict val_idx once.
+
+
+Changes in compare_v2_GNN.py compared to compare_v8_XGBoost.py, in order
+of importance:
+
+--> REGRESSION MODEL: PER-MODE XGBOOST -> ONE GRAPH NEURAL NETWORK (see
+     HOW THE GNN WORKS above). Removed: XGB_PARAM_GRID, xgb_fit_predict()
+     (with make_model() and its MultiOutputRegressor(XGBRegressor)
+     models), summarize_xgb_hp(), and the five xgb_fit_predict() calls.
+     Added: the GNN_* configuration block at the top; section 9 (graph);
+     section 10 (inner split, build_augmented(), node_features());
+     section 11 (init_gnn_params(), gnn_forward(), make_loss_fn(),
+     adam_init()/adam_step()); section 12 (training loop, early stopping,
+     final prediction). complex_to_stacked()/stacked_to_complex() are
+     kept, moved to section 10. n_modes = res_ncomp is now set right
+     after the residual PCA, because the network's output size needs it.
+
+--> COUPLING: 24 HAND-MADE FEATURES ON 12 NEIGHBOR PAIRS -> LEARNED
+     MESSAGES ON ALL 36 PAIRS. Section 5c is removed: neighbor_pairs(),
+     NEIGHBOR_PAIRS and coupling_features(), which gave XGBoost a gap
+     estimate (pitch_nm - mean diameter) and a product d_i*d_j for each
+     of the 12 side-by-side pairs. In the GNN, the edge MLP gets both
+     pillars' diameters, embeddings and relative position, and learns its
+     own coupling function. The graph also includes the diagonal and
+     longer-range pairs, which coupling_features() had to leave out
+     because its gap formula assumes a center-to-center distance of one
+     pitch. PITCH_NM (225.0) is kept, but only to place the nodes; the
+     edge features are divided by it, so its value cancels out.
+
+--> ONE INPUT REPRESENTATION INSTEAD OF FIVE FEATURE SETS. The XGBoost
+     script builds and fits five feature sets -- Xd (9 columns), Xu (36),
+     Xud (45), Xudc (69), Xt (18) -- each standardized column by column.
+     The GNN script only has the per-node (n, 9, 5) tensor
+     [d, Re t, Im t, Re r, Im r] (the u+d information), standardized with
+     statistics pooled over the nodes (5 means/stds instead of 45). The
+     d-only, u-only, u+d and t-only comparisons have no GNN counterpart
+     here. The like-for-like comparison is GNN vs XGBoost (u+d+coupling):
+     same information, coupling learned vs hand-made. All the Xd/Xu/Xud/
+     Xudc/Xt arrays (with their raw/mean/std helpers) and the
+     "Feature dims" log line are gone.
+
+--> ONE JOINT MODEL FOR ALL MODES INSTEAD OF INDEPENDENT PER-MODE MODELS.
+     XGBoost gives every residual-PCA mode its own hyperparameters and its
+     own pair of tree ensembles ([Re_j, Im_j] via MultiOutputRegressor),
+     so nothing is shared between modes. The GNN predicts all 9 modes (18
+     real outputs) from one shared trunk and one head. The script's
+     reasoning: the coupling physics behind every mode is the same, so a
+     shared representation should need fewer samples than relearning it
+     once per mode. Because one network now serves all modes, the loss
+     decides how they are traded off: make_loss_fn() weights all 18
+     outputs equally, while the field-level error used for early stopping
+     and in the results table weights each mode by its raw size (the PCA
+     rows are orthonormal), so it is dominated by the leading modes.
+
+--> MODEL SELECTION: GROUPED 5-FOLD CV OVER 150 COMBOS -> ONE FIXED
+     ARCHITECTURE + EARLY STOPPING. XGB_PARAM_GRID (3 max_depth x 5
+     (n_estimators, lr) pairs x 10 reg_alpha = 150 combos) is searched by
+     grouped 5-fold CV, per mode, for every feature set. The GNN's
+     architecture and optimizer settings are fixed constants (GNN_*); the
+     only thing chosen from the data is the stopping epoch. The script's
+     reason: retraining a neural net for every (combo x fold) would cost
+     far more than it does for trees. With no grid there are no grid-edge
+     warnings either (summarize_xgb_hp() is removed).
+
+--> NEW INNER TRAIN/DEV SPLIT, SO THE GNN TRAINS ON ~6/7 OF THE SAMPLES.
+     train_idx is split BEFORE augmentation with
+     grouped_folds(train_idx, k=7): k = round(1 / GNN_INNER_DEV_FRAC) =
+     round(1 / 0.15) = 7, so inner-dev is 1/7 ~ 14.3% of train_idx, not
+     exactly 15% (937 of 6554 at N_SAMPLES = 8192). Only inner-train is
+     augmented x4, through a new build_augmented(idx) helper (the XGBoost
+     script's augmentation loop, applied to an index subset); inner-dev
+     stays unaugmented, like val_idx. val_idx is untouched in both
+     scripts. The inner-dev samples are only used to decide when to stop,
+     and there is no refit on the full train_idx afterwards, so the GNN
+     learns from ~6/7 of the base samples that XGBoost's final refit uses
+     (8192 run: 22,468 vs 26,216 augmented rows). XGBoost's train_groups
+     array is no longer built (no k-fold CV left to group).
+
+--> LOGGING AND RESULTS TABLE. New summary.txt blocks: "GNN GRAPH
+     STRUCTURE" (nodes, edges, edge features), "GNN INNER SPLIT"
+     (inner-train/dev sizes, augmented size, 9 complex modes = 18 real
+     outputs) and "GNN TRAINING" (parameter count, best inner-dev error
+     and its epoch). Per-10-epoch progress and the early-stop message go
+     to the console only (stage()), so summary.txt does not say whether a
+     run stopped early or hit the 600-epoch cap. Removed: the "Augmented
+     training set ... independent groups for CV" lines, "Feature dims",
+     and the "FITTING SURROGATES" block. The results table has one model
+     row, "GNN (all-pairs, joint)", plus Predict mean and the ceiling; the
+     unused results = {} dict is dropped. The footer's grouped-CV note is
+     replaced by one saying that model selection is a single grouped
+     train/inner-dev split.
+
+
+Inputs expected in the working directory (same as compare_v8_XGBoost.py):
+    batch_sweep_3x3matrix.zip / batch_sweep_cache_3x3_matrix/
+    LPA_3x3_predicted_fields.npz
+    LPA_new.py  (for build_isolated_pillar_solver)
+    t_of_d_cache.npz  -- optional; (re)written if missing/stale.
+
+Outputs: summary.txt in ./{N_SAMPLES}_Outputs_Compare_v2_GNN/

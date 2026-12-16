@@ -1,0 +1,58 @@
+This code is based on compare_v5_RBF.py and compare_v6_XGBoost.py!
+
+
+Structurally, compare_v7_XGBoost.py is compare_v5_RBF.py with the
+model-fitting step swapped out for compare_v6_XGBoost.py's, then the
+tail end goes back to compare_v5_RBF.py:
+
+  - Sections 1-9 (Tidy3D/LPA loading, u-features, train/val split,
+    augmentation machinery, NULL TEST, augmentation consistency check,
+    residual PCA, and the Xd/Xu/Xud/Xt feature sets) are unchanged from
+    compare_v5_RBF.py -- the same up-monitor-only pipeline, including
+    the NULL TEST and augmentation check that compare_v6_XGBoost.py
+    never went through.
+
+  - The model itself follows compare_v6_XGBoost.py: rbf_kernel(),
+    rbf_fit_predict(), and summarize_hp() are gone, replaced by v6's
+    complex_to_stacked()/stacked_to_complex()/XGB_PARAM_GRID/
+    xgb_fit_predict()/summarize_xgb_hp(), carried over almost verbatim.
+    One thing NOT carried over: v6's overfit check. v6's
+    xgb_fit_predict() also predicts on the training rows themselves
+    (pred_train), which run_monitor_surrogate() used to report an
+    in-sample-vs-held-out-val gap as an overfitting signal. v7 drops
+    pred_train entirely -- xgb_fit_predict() now returns only
+    (pred, chosen) -- since v7 has no learning curve or gap check left
+    to feed it. Also, make_model() now wraps the per-mode XGBRegressor
+    (n_jobs=1) inside MultiOutputRegressor(n_jobs=-1) so the [Re_j, Im_j]
+    output pair is fit in parallel -- v6's MultiOutputRegressor had no
+    n_jobs argument at all (fully single-threaded there).
+
+  - Also NOT carried over from compare_v6_XGBoost.py: its second, augmented-basis PCA fit
+    (res_mean_aug/res_comps_aug, fit on the x4-augmented training rows) and the
+    "ceiling, augmented basis" it reported alongside the unaugmented one. v7 keeps section
+    1-9's single residual-PCA basis (res_mean/res_comps, fit only on the unaugmented
+    train_idx rows) inherited unchanged from compare_v5_RBF.py -- the same convention v3-v6
+    each moved away from by fitting/normalizing against their own augmented-basis PCA. So
+    the validation-error percentages here are on compare_v5_RBF.py's/v1's footing, not
+    v3-v6's.
+
+  - The results/summary tail goes back to compare_v5_RBF.py's structure:
+    one flat results table over `models` and a plain summary.txt write,
+    not v6's per-monitor run_monitor_surrogate()/learning-curve
+    machinery (no fig7_learning_curve.png here).
+
+Other differences from compare_v5_RBF.py, in order of importance:
+
+
+Inputs expected in the working directory:
+    batch_sweep_3x3matrix.zip / batch_sweep_cache_3x3_matrix/  -- Tidy3D
+        sweep; up monitor only (down monitor was already dropped in
+        v5_RBF, unlike v6_XGBoost.py which still reads/computes it).
+    LPA_3x3_predicted_fields.npz  -- only the up-monitor field/diameters/
+        coords are read.
+    LPA_new.py  -- for build_isolated_pillar_solver(). (v6_XGBoost.py
+        still imports the stale `LPA` module instead of `LPA_new`; v7
+        keeps v5_RBF's already-fixed import.)
+    t_of_d_cache.npz  -- optional; (re)written if missing/stale.
+
+Outputs: summary.txt only, in ./{N_SAMPLES}_Outputs_Compare_v7_XGBoost/

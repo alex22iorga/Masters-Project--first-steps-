@@ -1,0 +1,23 @@
+{
+  "GNN_HIDDEN": 64,
+  "GNN_MP_LAYERS": 3,
+  "GNN_HEAD_HIDDEN": 64,
+  "NF_DIM": 5,
+  "EP_DIM": 4,
+  "EDGE_DIM": 3,
+  "N_GLOBAL": 3,
+  "n_modes": 9,
+  "PITCH_NM": 225.0,
+  "d_min": 70.0,
+  "d_max": 170.0,
+  "PILLAR_ORDER_TRANSPOSED": true,
+  "USE_ABSORPTION_FEATURE": false,
+  "USE_LOCAL_FIELD_FEATURE": false,
+  "USE_AUGMENTATION": true,
+  "GNN_LOSS_WEIGHTING": "field",
+  "GNN_WEIGHT_DECAY": 0.03,
+  "GNN_LR": 0.001,
+  "LPA_FILENAME": "CDA_3x3_predicted_fields.npz",
+  "best_epoch": 221,
+  "best_inner_dev_err": 0.11996659220377012
+}

@@ -1,0 +1,27 @@
+alpha_up = -19.98-20.29j
+Cropped grid (up): 67x67, samples = 8192
+alpha_down = -28.32+0.6528j
+Cropped grid (down): 67x67, samples = 8192
+Split: 6554 train / 1638 val
+
+=== RESIDUAL PCA (up) ===
+[up] Residual PCA components (99.5%): 9
+[up] Known-coefficient ceiling (best any surrogate can do): 1.25%
+[up] Residual PCA components, augmented basis (99.5%): 9 (vs 9 unaugmented)
+[up] Known-coefficient ceiling, augmented basis: 1.25% (unaugmented-basis ceiling: 1.25%)
+
+[up] Learning curve (XGBoost(u) validation error vs base training-set size, 1 repeats averaged per size except the full-pool point):
+  n_sub=  256 (x4 aug =  1024): val  53.4%  | gap 32.0pp  (basis: 9 comps)
+
+[up] Reference ceilings: unaugmented-basis 1.25%, augmented-basis 1.25%
+
+=== RESIDUAL PCA (down) ===
+[down] Residual PCA components (99.5%): 13
+[down] Known-coefficient ceiling (best any surrogate can do): 0.91%
+[down] Residual PCA components, augmented basis (99.5%): 13 (vs 13 unaugmented)
+[down] Known-coefficient ceiling, augmented basis: 0.91% (unaugmented-basis ceiling: 0.91%)
+
+[down] Learning curve (XGBoost(u) validation error vs base training-set size, 1 repeats averaged per size except the full-pool point):
+  n_sub=  256 (x4 aug =  1024): val  79.3%  | gap 48.2pp  (basis: 13 comps)
+
+[down] Reference ceilings: unaugmented-basis 0.91%, augmented-basis 0.91%

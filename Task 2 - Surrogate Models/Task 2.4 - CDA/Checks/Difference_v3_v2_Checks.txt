@@ -1,0 +1,115 @@
+This code is based on Checks_Before_v2.py!
+
+The one real change is a new diagnostic section 11 (11a-11c), placed just
+before the summary is written. It is Step 1 of the CDA proposal: does the
+size of the Tidy3D - LPA residual grow with how much each pillar's
+diameter differs from its neighbors'? If LPA's main error is the coupling
+between pillars, it should. Everything else (data loading, alpha-scaling
+and cropping, t(d)/r(d), split, 36-op augmentation and its consistency
+checks, null tests, residual PCA and its per-monitor breakdowns, shape
+and injectivity checks) is the same as Checks_Before_v2.py, line for
+line. The new section only reads existing arrays and logs results.
+Nothing it computes is used later. No CDA code is used yet. The checks
+need only the diameters, the residuals from section 2 and section 3's
+t(d)/r(d).
+
+Changes in Checks_Before_v3.py compared to Checks_Before_v2.py, in order
+of importance:
+
+--> NEW SECTION 11a: COUPLING/ASYMMETRY CHECK (raw residual, diameter
+     score).
+       - Neighbor pairs: _neighbor_pairs_wrapped() finds every pair of
+         pillars that are nearest neighbors on the periodic lattice:
+         one pitch apart along a row or column, with the 3x3 cell
+         wrapping around (dr + dc == 1, each offset measured the short
+         way round, min(|delta|, 3 - |delta|)). Diagonal pairs are not
+         included. The cell is only 3 wide, so with the wrap every two
+         pillars in the same row or column are neighbors: 18 pairs, 4
+         neighbors per pillar. Stored once as NEIGHBOR_PAIRS_WRAPPED.
+       - Score: asymmetry_score() adds up |d_k1 - d_k2| over the 18
+         pairs, one number per sample, in nm. It is 0 for a uniform
+         array and grows as neighbors differ more.
+       - Residual: three sizes per sample, taken from residual_matrix
+         (Tidy3D field minus alpha-scaled LPA field, the [up | down]
+         rows built in section 4):
+             combined   norm of the whole row
+             up         norm of the first up_size entries
+             down       norm of the rest
+         The up and down monitors are tested separately as well as
+         together, because each is driven by a different response
+         (t for up, r for down) and they can behave differently.
+       - Statistics: for each of the three, Pearson r (np.corrcoef) and
+         Spearman rho with its p-value (scipy.stats.spearmanr), each
+         against the score. Spearman works on ranks, so it also catches
+         a trend that rises steadily but not in a straight line.
+       - Samples: training split only (train_idx). Validation samples
+         are not used.
+       - New Figure 7: fig7_asymmetry_vs_residual.png. Three scatter
+         panels (combined / up / down), score on x, residual norm on y.
+
+--> NEW SECTION 11b: RELATIVE-RESIDUAL VERSION. In 11a the raw residual
+     norm mixes two things: how big the coupling mismatch is, and how
+     bright the sample is overall (at the same fractional error, a
+     brighter field has a bigger residual). Sections 6b and 8a-scaled
+     already correct for the same brightness effect on the PCA side.
+     Two steps:
+       - Brightness test: Pearson r between the score and ||LPA field||
+         (reference_fields_up / reference_fields_down, flattened per
+         sample), for each monitor. The log explains a negative r as
+         "more asymmetric samples are dimmer here". That alone could
+         reverse the sign of a raw-residual correlation.
+       - Fix: divide each sample's residual norm by that sample's own
+         ||LPA field|| for the same monitor, which gives the fractional
+         mismatch:
+             rel_resid_up = ||residual_up|| / ||LPA_up||
+             rel_resid_dn = ||residual_dn|| / ||LPA_dn||
+         Then repeat the Pearson / Spearman test against the same score.
+         The denominator is the LPA field itself, not the
+         mean-subtracted truth that field_level_error divides by. The
+         code comment's "same spirit as field_level_error" means only
+         that both divide by a per-sample norm.
+     Only up and down are tested here, not combined. No figure.
+
+--> NEW SECTION 11c: RESONANT-SCORE VERSION. A null result in 11b could
+     mean there is no coupling signal. It could also mean |d_i - d_j| is
+     the wrong measure of mismatch: t(d) and r(d) are strongly resonant
+     and nonlinear (see section 3's phase winding). Two diameters close
+     in nm can therefore respond very differently, and two far apart can
+     respond alike. Two new scores use the same 18 pairs but compare
+     responses instead of diameters:
+         t_asymmetry_score()   sum of |t(d_k1) - t(d_k2)|
+         r_asymmetry_score()   sum of |r(d_k1) - r(d_k2)|
+     |.| is the complex modulus, so differences in both phase and
+     amplitude count. Each monitor is tested against the response that
+     drives it, as u_features()'s docstring says ("t drives the
+     up-monitor LPA field, r drives the down-monitor"):
+         up   (relative)   vs  t-based score
+         down (relative)   vs  r-based score
+     Reuses rel_resid_up / rel_resid_dn from 11b. Same Pearson /
+     Spearman output, no figure.
+
+     The three checks side by side:
+
+       section  score (x)              residual (y)              monitors
+       11a      sum |d_i - d_j|  (nm)  ||res||                   combined, up, down  (fig7)
+       11b      sum |d_i - d_j|  (nm)  ||res|| / ||LPA||         up, down
+       11c      sum |t_i - t_j|        ||res_up|| / ||LPA_up||   up
+                sum |r_i - r_j|        ||res_dn|| / ||LPA_dn||   down
+
+--> MINOR:
+       - from scipy.stats import spearmanr added, for the rank
+         correlations.
+       - "11. Write summary" is now "12. Write summary". It still writes
+         summary.txt, which now also holds the three new log blocks.
+
+Inputs expected in the working directory (same as Checks_Before_v2.py):
+    batch_sweep_3x3matrix.zip / batch_sweep_cache_3x3_matrix/
+    LPA_3x3_predicted_fields.npz  (the one made with LPA_Gaussian.py)
+    LPA_Gaussian.py  (for build_isolated_pillar_solver)
+    t_of_d_cache.npz  -- optional; (re)written if missing/stale.
+
+Outputs in ./{N_SAMPLES}_Outputs_Checks_Before/:
+    summary.txt
+    fig1_t_of_d_winding.png
+    fig6_design_quality.png  (if RUN_DESIGN_QUALITY_CHECK)
+    fig7_asymmetry_vs_residual.png  (new)

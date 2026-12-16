@@ -1,0 +1,214 @@
+This code is based on compare_v2_GNN.py and compare_v9_up_XGBoost.py!
+
+Sections 1-8 are aligned with compare_v9_up_XGBoost.py, and sections 9
+onward with compare_v2_GNN.py. In other words, compare_v3_GNN.py is
+compare_v2_GNN.py with the changes that compare_v9_up_XGBoost.py made to
+compare_v8_XGBoost.py (see Difference_v9_up_XGB_v8_XGB.txt) carried over
+to the GNN.
+
+  - Sections 1-8 (Tidy3D/LPA loading, regrid/alpha-scale/crop, t(d)/r(d)
+    and u_features(), train/val split, augmentation machinery,
+    grouped_folds(), NULL TEST, augmentation consistency check, residual
+    PCA) are compare_v9_up_XGBoost.py's code, apart from comments. As in
+    compare_v2_GNN.py, two XGBoost-specific parts are left out, and their
+    job is done in section 10 instead:
+      - section 5c (coupling_features()/severity_features()): its
+        features become per-edge inputs of the GNN;
+      - the training-set builder at the end of section 8:
+        build_augmented() augments the inner-train split instead.
+    Section 8 also sets n_modes = res_ncomp right after the residual PCA,
+    because the network's output size needs it. Same up-monitor-only
+    pipeline, seed, train_idx/val_idx, residual-PCA basis, field-level
+    error metric and LPA file (alpha_up and the ceiling match at 512 and
+    8192, the two sample sizes both scripts were run at), so the
+    validation errors of the two scripts are directly comparable.
+
+  - Sections 9 onward (graph, inner split and features, model, training,
+    results table) are compare_v2_GNN.py's GNN. The graph, node features,
+    node encoder, readout head, loss, optimizer, inner train/dev split and
+    early stopping are unchanged (see HOW THE GNN WORKS in
+    Difference_v2_GNN_v8_XGB.txt). New: 4 hint inputs on every edge, the
+    GNN version of compare_v9_up_XGBoost.py's section 5c features.
+
+What compare_v9_up_XGBoost.py added to compare_v8_XGBoost.py, and what
+happened to it here:
+
+  36-op augmentation (point group x translations)  carried over unchanged
+  coupling-wrapped and severity features           carried over, as 4 extra
+                                                   inputs on every GNN edge
+  solver module LPA_new -> LPA_Gaussian            carried over
+  checkpointing of the XGBoost CV and refit        no counterpart
+  MultiOutputRegressor n_jobs -1 -> 6              not applicable
+
+
+Changes in compare_v3_GNN.py compared to compare_v2_GNN.py, in order of
+importance within each half:
+
+
+SECTIONS 1-8: NOW THE SAME AS compare_v9_up_XGBoost.py
+
+--> AUGMENTATION GROUP EXPANDED FROM 4 OPS TO THE FULL 36-OP POINT-GROUP x
+     TRANSLATION SYMMETRY (x4 -> x36 augmented copies per sample).
+     compare_v2_GNN.py's AUG_OPS was the 4 point-group ops ["e", "mx",
+     "my", "c2"] (mirror/rotate the 3x3 cell about its own center). This
+     version treats the 3x3 cell as one tile of the infinite periodic
+     lattice that Tidy3D and LPA simulate, and augments with every
+     point-op x lattice-translation combination: AUG_OPS is built as
+     f"{p}_t{sr}{sc}" for p in POINT_OPS (same 4 ops) and (sr, sc) in the
+     9 translations (0-2 pillar pitches in each direction), 4 x 9 = 36
+     ops. The old 4 ops are the *_t00 subset. This required:
+       - _parse_op(op): new helper, splits "mx_t12" -> ("mx", 1, 2).
+       - diam_perm(op): now translates a pillar's position first (mod 3),
+         then applies the point-op to the translated position. Also gained
+         an explicit `else: raise KeyError(op)`; before, an unknown op
+         failed with an UnboundLocalError on rs/cs.
+       - periodic_shift(): new. Shifts a complex field by (shift_x,
+         shift_y) with wrap-around, through RegularGridInterpolator (the
+         Tidy3D mesh is non-uniform, so an FFT shift would be wrong). It
+         wraps on the true lattice period LATTICE_PERIOD_UM =
+         3*PITCH_NM/1000, not on x[-1]-x[0], which crop_to_bounds makes
+         slightly shorter than the period.
+       - field_op(field2d, op, x, y): gained the grid coordinates; after
+         the flip it calls periodic_shift() if (sr, sc) != (0, 0). The
+         augmentation consistency check (section 7) now passes
+         x_coords_up/y_coords_up (for build_augmented(), see below).
+       - PITCH_NM moved from just before section 6 to the top of section
+         5, next to the new LATTICE_PERIOD_UM. Its old comment ("Edge
+         features are pitch-normalized, so the value cancels") is gone:
+         that still holds for the graph's edge features, but PITCH_NM now
+         also sets the translation distances and the wrap period, so it
+         has to be the real pitch (new comment: "must match LPA's
+         `pitch`").
+     AUG_OPS[0] is still the true identity ("e_t00"), which the
+     consistency check relies on via AUG_OPS[1:]. The check now tests 35
+     ops instead of 3 and passes at every sample size: the 3 pure flips
+     (*_t00) are exact (0.00%), and the translated ops come out at
+     0.40-1.83% (tolerance 5%), which fits the interpolation in
+     periodic_shift(): a flip maps grid points onto grid points, a
+     translation does not.
+
+--> SOLVER MODULE SWAPPED: LPA_new -> LPA_Gaussian. The swap by itself
+     changes no numbers: build_isolated_pillar_solver() is identical in
+     the two modules (LPA_Gaussian.py only adds gaussian_rolloff_filter()
+     inside propagate_to_monitors(), which this script doesn't use), so
+     t(d), r(d) and t_of_d_cache.npz are the same with either. What
+     changes is the LPA_3x3_predicted_fields.npz the script expects next
+     to it: the one made with LPA_Gaussian.py, whose stitched near field
+     is smoothed before propagation. The summaries fit that: alpha_up
+     differs from compare_v2_GNN.py's in the last printed digit at every
+     sample size (8192: -19.99-20.29j here, -19.98-20.29j before) and
+     equals compare_v9_up_XGBoost.py's at 512 and 8192, while the ceilings
+     match compare_v2_GNN.py's to the 2 printed decimals. So the residual
+     target moved very slightly between the two GNN scripts, and is the
+     same as compare_v9_up_XGBoost.py's.
+
+
+SECTIONS 9 ONWARD: THE GNN FROM compare_v2_GNN.py, WITH THESE CHANGES
+
+--> FOUR HAND-MADE HINT FEATURES ON EVERY EDGE: the GNN version of
+     compare_v9_up_XGBoost.py's u+d+coupling-wrapped+severity. New in
+     section 10: edge_pair_features_raw() / edge_pair_features(),
+     EP_DIM = 4. For every sample and every directed edge i -> j of the
+     72-edge graph, from the raw diameters and the raw complex t(d), r(d):
+
+         gap          = PITCH_NM - (d_i + d_j)/2        coupling_features()
+         product      = d_i * d_j                       coupling_features()
+         t-alignment  = |t_i + t_j| / (|t_i| + |t_j|)   severity_features()
+         r-alignment  = |r_i + r_j| / (|r_i| + |r_j|)   severity_features()
+
+     An alignment is 1 when the two pillars' values point the same way in
+     the complex plane and 0 when they are opposite with equal magnitude:
+     the case where LPA_Gaussian's blend between them passes close to zero
+     amplitude and its phase becomes hypersensitive (see
+     LPA_models/Summary.txt).
+     How they enter the network:
+       - The (n, 72, 4) tensor is standardized with one mean/std per
+         feature, pooled over all edges and all (augmented) inner-train
+         rows (_EP_MEAN/_EP_STD: 4 means, 4 stds). Same reasoning as the
+         pooled node-feature statistics: the edge MLP uses the same
+         weights on every edge.
+       - It is appended to the edge MLP's input in each of the 3
+         message-passing rounds (same values every round). Edge MLP
+         input: 69 -> 73 numbers, [h_i, h_j, dx, dy, dist, d_i, d_j, gap,
+         product, t-alignment, r-alignment]. Parameters: 44,370 -> 44,754
+         (4 inputs x 32 hidden units x 3 rounds = +384).
+       - Plumbing: init_gnn_params() gained edge_pair_dim; gnn_forward(),
+         loss_fn, train_step(), _forward_jit() and predict_C() take the
+         edge tensor as an extra argument; E_inner_train/E_inner_dev/E_val
+         are built next to X_inner_train/X_inner_dev/X_val, and each
+         mini-batch slices Eit_j[bidx] along with Xit_j[bidx].
+
+     One forward pass, compared with compare_v2_GNN.py:
+
+       9 diameters
+       -> node features (9 x 5)        [d, Re t, Im t, Re r, Im r]  same
+       -> edge hints (72 x 4)          [gap, product, t-al, r-al]   NEW
+       -> node encoder                 32 numbers per pillar        same
+       -> 3 rounds of message passing  edge MLP input 69 -> 73      CHANGED
+       -> concatenate in pillar order  9 x 32 = 288 numbers         same
+       -> head MLP                     9 complex PCA coefficients   same
+
+     Differences from the XGBoost version:
+       - Which pairs. compare_v9_up_XGBoost.py computed these for the 18
+         side-by-side pairs of the periodic grid. Here every edge gets all
+         four, so all 36 pairs do: 36 x 4 = 144 values per sample, against
+         18 x 4 = 72. All four are symmetric in i and j, so both
+         directions of a pair get the same values; direction still comes
+         only from dx, dy and the h_i/h_j order.
+       - No separate "wrapped" version. The 6 wrap-around pairs (col 0 <->
+         col 2, row 0 <-> row 2) were already edges of the all-pairs graph
+         in compare_v2_GNN.py, and get the hints like every other pair.
+         The static edge geometry (dx, dy, distance) is unchanged, though,
+         and still describes the open grid: those 6 pairs sit 2 pitches
+         apart there, while their nearest periodic image is 1 pitch away.
+       - Why raw inputs and not something the GNN learns (the script's
+         reasoning): the edge MLP sees t and r only through the learned
+         embeddings h, and the alignment's sharp dip where t_i + t_j = 0
+         would have to survive that compression. gap and product could in
+         principle be formed from d_i and d_j, which the edge MLP already
+         gets; they are kept because they helped XGBoost and cost little.
+         For gap this is exact: after standardization it is a linear
+         function of d_i + d_j (PITCH_NM cancels out), which the edge
+         MLP's first layer can already form. For XGBoost a sum of two
+         diameters is a genuinely new split direction; for the GNN it adds
+         no information. product and the two alignments are the inputs
+         that are actually new.
+
+--> x36 INNER-TRAIN AUGMENTATION. build_augmented() (section 10) is
+     compare_v2_GNN.py's, except that it passes x_coords_up/y_coords_up
+     to field_op(); it now makes 36 copies of each inner-train sample
+     instead of 4. As before, inner-dev and val_idx stay unaugmented. At
+     N_SAMPLES = 8192: 5617 -> 202,212 rows (was 22,468), so an epoch is
+     now 790 mini-batches instead of 88. compare_v9_up_XGBoost.py's
+     `del aug_d, aug_up, aug_group` has no counterpart: here those lists
+     are local to build_augmented() and are freed when it returns.
+
+--> LOGGING. No new summary.txt blocks. The augmentation check lists 35
+     ops instead of 3, the inner-split block says "(x36)", and the
+     parameter count is 44,754. Nothing in summary.txt names the edge
+     hints: the GRAPH STRUCTURE line still says "3 static edge features"
+     and the results row is still "GNN (all-pairs, joint)", as in
+     compare_v2_GNN.py, so the parameter count is their only trace.
+     OUT_DIR is now {N_SAMPLES}_Outputs_Compare_v3_GNN.
+
+
+Not carried over from compare_v9_up_XGBoost.py:
+  - Checkpointing. The XGBoost script saves every CV combo and every
+    per-mode refit; the GNN has neither a grid search nor a refit, and its
+    training loop has no checkpoint, so an interrupted run starts over.
+  - MultiOutputRegressor n_jobs -1 -> 6: there is no XGBoost here.
+  - One model per feature set. The XGBoost script builds
+    u+d+coupling-wrapped and u+d+coupling-wrapped+severity as separate
+    feature sets so they can be compared head-to-head. This script has one
+    model with all four hints, and there is no run with only the new
+    augmentation or only the hints.
+
+
+Inputs expected in the working directory (same as compare_v2_GNN.py,
+except the solver module):
+    batch_sweep_3x3matrix.zip / batch_sweep_cache_3x3_matrix/
+    LPA_3x3_predicted_fields.npz  (the one made with LPA_Gaussian.py)
+    LPA_Gaussian.py  (for build_isolated_pillar_solver)
+    t_of_d_cache.npz  -- optional; (re)written if missing/stale.
+
+Outputs: summary.txt in ./{N_SAMPLES}_Outputs_Compare_v3_GNN/

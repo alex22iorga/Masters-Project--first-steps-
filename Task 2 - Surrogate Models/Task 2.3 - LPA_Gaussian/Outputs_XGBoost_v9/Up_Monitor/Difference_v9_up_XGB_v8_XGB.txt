@@ -1,0 +1,91 @@
+This code is based on compare_v8_XGBoost.py!
+
+Changes in compare_v9_up_XGBoost.py compared to compare_v8_XGBoost.py, in order of importance:
+
+--> AUGMENTATION GROUP EXPANDED FROM 4 OPS TO THE FULL 36-OP POINT-GROUP x
+     TRANSLATION SYMMETRY (4x -> 36x training-set multiplier). v8's AUG_OPS
+     was just the 4 point-group ops ["e", "mx", "my", "c2"] (mirror/rotate
+     the 3x3 cell about its own center). This version treats the 3x3 cell
+     as one tile of an infinite periodic lattice and augments with every
+     point-op x lattice-translation combination instead: AUG_OPS is now
+     built as f"{p}_t{sr}{sc}" for p in POINT_OPS (same 4 ops) and (sr, sc)
+     in the 9 translations (0-2 pillar-pitches in each direction) -- 4x9 =
+     36 ops total. This required:
+       - _parse_op(op): new helper, splits "mx_t12" -> ("mx", 1, 2).
+       - diam_perm(op): now translates a pillar's position first (mod 3),
+         then applies the point-op to the translated position, instead of
+         applying the point-op directly. Also gained an explicit
+         `else: raise KeyError(op)` -- v8's diam_perm had no such branch,
+         so an unrecognized op would have hit an UnboundLocalError on
+         `rs`/`cs` instead of a clean KeyError.
+       - periodic_shift(): new function. Wraps a complex field by
+         (shift_x, shift_y) via RegularGridInterpolator against the TRUE
+         physical lattice period LATTICE_PERIOD_UM = 3*PITCH_NM/1000, not
+         x[-1]-x[0] -- the latter falls short of the true period since
+         crop_to_bounds trims to the nearest grid point inside the LPA
+         window, and wrapping on that shorter span would silently
+         mis-locate every wrapped sample by the shortfall.
+       - field_op(field2d, op, x, y): gained the (x, y) grid-coordinate
+         parameters; after the point-op flip, if (sr, sc) != (0, 0) it now
+         calls periodic_shift() to apply the translation. All call sites
+         (augmentation consistency check in section 7, training-set
+         augmentation in section 8) updated to pass x_coords_up/y_coords_up.
+       - PITCH_NM (and the new LATTICE_PERIOD_UM) moved up into section 5
+         (was previously declared down in 5c next to coupling_features,
+         since periodic_shift needs it earlier); its comment genericized
+         from "must match LPA_new.py's `pitch`" to "must match LPA's
+         `pitch`", tracking the solver-module swap below.
+     AUG_OPS[0] is still guaranteed to be the true identity ("e_t00", since
+     "e" is first in POINT_OPS and (0,0) is first in TRANSLATIONS) --
+     preserving the invariant the augmentation consistency check relies on
+     via AUG_OPS[1:]. Also added `del aug_d, aug_up, aug_group` right after
+     building the augmented training set -- more important now than in v8,
+     since 36x augmentation (vs. 4x) holds 9x more augmented copies in
+     memory at that point.
+
+--> TWO NEW FEATURE SETS ADDED, both extending u+d+coupling:
+       - u+d+coupling-wrapped (Xudcw_train/Xudcw_val): identical to v8's
+         u+d+coupling, but coupling_features() is now built from the new
+         neighbor_pairs_wrapped() (18 toroidally-adjacent pairs -- col 2 <->
+         col 0 and row 2 <-> row 0 also count as adjacent, since Tidy3D/LPA
+         impose periodic boundaries) instead of neighbor_pairs() (12 pairs,
+         open-grid only, so edge/corner pillars were missing some of their
+         real nearest neighbors). Kept as its own separate model, not a
+         replacement for u+d+coupling, so the two can be compared head-to-
+         head.
+       - u+d+coupling-wrapped+severity (Xudcws_train/Xudcws_val): adds a
+         new severity_features(), which computes, for every wrapped edge-
+         adjacent pillar pair, an alignment score |A+B|/(|A|+|B|) from both
+         t(d) and r(d) -- 1 when a pair is well-aligned (safe), 0 when
+         antipodal and equal-magnitude (the near-zero-amplitude,
+         hypersensitive-phase seam in the per-pillar gaussian_rolloff_filter
+         blend). Gives the regressor a direct handle on "is a severe
+         near-null likely here" instead of forcing it to rediscover that
+         nonlinear combination from the raw u-features alone.
+     The feature-dims log line is extended to report both new sets'
+     dimensions alongside the existing ones.
+
+--> SOLVER MODULE SWAPPED: LPA_new -> LPA_Gaussian.
+
+--> CHECKPOINTING ADDED TO xgb_fit_predict, for both the grid-search CV
+     loop and the final per-mode refit. cv_err is now persisted to
+     "{OUT_DIR}/checkpoints/{label}_cv.npz" after every hyperparameter
+     combo and reloaded on the next run (guarded by matching n_modes,
+     n_combos, n_rows, n_features, so a checkpoint from a differently-
+     shaped run is ignored rather than silently misapplied); the final
+     refit is similarly checkpointed per mode to "{label}_refit.npz". A
+     crash now loses at most one combo's (or one mode's) work instead of
+     the whole search/refit -- needed because a full grid search here can
+     run for many hours.
+
+--> MultiOutputRegressor n_jobs: -1 -> 6 (the inner per-mode XGBRegressor
+     stays n_jobs=1). Same oversubscription-avoidance intent as v8's own
+     comment there, just pinned to 6 workers instead of "all cores" for
+     the outer per-column parallelism.
+
+Inputs expected in the working directory (same as v8, except the solver module):
+    batch_sweep_3x3matrix.zip / batch_sweep_cache_3x3_matrix/
+    LPA_3x3_predicted_fields.npz
+    LPA_Gaussian.py  (for build_isolated_pillar_solver)
+
+Outputs: summary.txt (+ checkpoints/*.npz for resumable CV/refit) in ./{N_SAMPLES}_Outputs_Compare_v9_up_XGBoost/

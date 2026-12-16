@@ -1,0 +1,60 @@
+How the four LPA models relate, and why LPA_Gaussian.py is the one used
+=========================================================================
+
+LPA_new.py (initial version).
+Builds the 3x3 near-field mosaic as a literal piecewise-constant "stair-step"
+field: every pixel just takes the raw complex t/r value of whichever pillar's
+pitch x pitch cell it falls in, then propagates that field directly. This
+leaves a hard step change in amplitude/phase at every pillar boundary --
+physically, adjacent pillars don't produce a discontinuous near-field, and
+numerically these sharp edges inject high spatial frequencies that this class
+of field needs to resolve cleanly.
+
+LPA_Gaussian.py (fix for the step change; production version).
+Fixes this by blending each pillar's raw complex t/r coefficient with its
+neighbors -- a Gaussian low-pass filter in k-space, equivalent to blurring
+the raw complex field in real space -- before propagating. This removes the
+step discontinuity and works well overall. But TiO2 pillars are
+Mie-resonant, so t/r phase sweeps ~300 degrees across the diameter range.
+When two adjacent pillars land with near-opposite phase and similar
+magnitude, linearly blending their raw complex values draws a straight chord
+through the complex plane that passes close to zero amplitude. Near that
+near-null, phase becomes hypersensitive to position, which trips
+check_nyquist on the real sweep's first sample (sample_000, "APPROACHING
+NYQUIST LIMIT", 91.6%). Widening the blend kernel doesn't help -- it only
+changes how fast you cross that line, not how close the line passes to the
+origin.
+
+LPA_geometric.py (attempted fix for the near-null).
+Blends magnitude and phase separately instead of blending raw complex
+values: magnitude linearly (safe -- positive reals can't average toward
+zero), phase along the shortest angular path via a local, geometry-aware
+per-pixel unwrap. This avoids manufacturing a near-null, but only partially
+closes the gap -- sample_000 improved from 91.6% to 75.5%, still not clean,
+and unexpectedly got *worse* with more smoothing (never fully explained,
+plausibly because the bilinear blend mixes all 4 corner tiles
+multiplicatively near a corner, not just the 2 nearest neighbors a 1D
+transition would assume). It also breaks the "LPA is linear in u-features"
+null test used downstream in XGBoost_up.py/XGBoost_down.py, since the phase
+reconstruction goes through angle()/exp().
+
+LPA_BFS.py (second attempted fix for the near-null).
+Takes the same magnitude/phase-separation idea further with a global BFS
+phase unwrap across the whole 9-tile adjacency graph (rather than
+LPA_geometric.py's local per-pixel unwrap). This exposed a deeper,
+topological problem: a 3x3 tile grid has loop-closing edges -- 4 of its 12
+edges aren't on any spanning tree. If a sample has a genuine phase vortex
+around one of those loops, no unwrapping scheme, local or global, can get
+every edge right at once. That's a topological fact about this entire
+category of fix, not a bug to engineer around.
+
+Why LPA_Gaussian.py stays the one used.
+It already solves the original step-change problem from LPA_new.py. Its
+remaining weakness (the occasional near-null at Mie-resonant phase
+transitions) turns out to have no airtight fix -- both later attempts only
+partially helped and both broke the downstream linearity assumption. So
+instead of chasing an unwrap-based fix at the field-construction level, raw
+complex blending stays production, and the near-null risk is surfaced
+explicitly to the downstream regressor as a feature (severity_features in
+XGBoost_up.py/XGBoost_down.py), letting it learn to handle the risk
+directly.

@@ -1,0 +1,53 @@
+This code is based on compare_v4_XGBoost.py!
+
+After 256 and 512 the down monitor was commented out because the results were much worse compared to up monitor. 
+
+Changes in compare_v5.py compared to compare_v4_XGBoost.py, in order of importance:
+
+--> UP AND DOWN MODELED AS INDEPENDENT SURROGATES. v4 concatenated the up-
+     and down-monitor residual fields into one feature vector before PCA
+     (flatten_pair), so a single shared basis and per-mode CV score had to
+     describe both monitors at once -- whichever monitor had the larger
+     residual variance could dominate component selection. This version
+     splits the pipeline in two: build_residual_field() (regrid/scale/crop)
+     and run_monitor_surrogate() (PCA ceilings + XGBoost(u) fit) are each
+     called once per monitor ("up", then "down"), so every monitor gets its
+     own residual-PCA basis (both ceilings), its own per-mode XGBoost(u)
+     hyperparameter search, and its own learning curve. The two monitors
+     share only the common train_idx/val_idx split and the physics-only
+     u-features. flatten_pair() and per_monitor_error() (both needed only
+     for a fused feature vector) are removed; build_augmented() now takes a
+     `residual_fields` argument instead of reading the module-level up/down
+     arrays directly, so it too works for either monitor independently.
+     
+--> N_SUB_OVERRIDE fixes the base (unaugmented) training-set size, per-run
+     OUT_DIR. v4's full_augmented_surrogate() ran the surrogate once, on ALL
+     base training samples x4 aug -- a single, hardcoded-size point. This
+     version replaces it with surrogate_at(sub_idx, ...), parameterized over
+     an arbitrary subset of train_idx, with the required N_SUB_OVERRIDE
+     constant setting that subset's size (e.g. this run's OUT_DIR
+     "6554_compare_v5_outputs" comes from N_SUB_OVERRIDE=6554). Like v4,
+     this is still a single point per run -- just a configurable size
+     instead of always the full pool.
+
+--> XGBRegressor n_jobs: -1 -> 1 ("force single-threaded to avoid
+     oversubscription in parallel CV"). The per-mode grouped CV already
+     fits many models concurrently within a single point (every
+     hyperparameter combo x fold x mode); per-model parallelism was
+     fighting that loop for cores, so forcing single-threaded XGBoost
+     avoids the oversubscription.
+
+--> Added gc.collect() calls (and `import gc`) after each hyperparameter
+     combo's CV folds, after each mode's final refit (paired with
+     `del final_model`), and once after the surrogate fit completes --
+     explicit memory hygiene, since even a single point here fits far more
+     models (every hyperparameter combo x fold x mode) than v4's single
+     unparameterized fit.
+
+Inputs expected in the working directory:
+    batch_sweep_3x3matrix.zip / 
+    batch_sweep_cache_3x3_matrix/
+    LPA_3x3_predicted_fields.npz
+    LPA.py  (for build_isolated_pillar_solver)
+
+Outputs: fig7_learning_curve.png + summary.txt in ./{N_SUB_OVERRIDE}_compare_v5_outputs/

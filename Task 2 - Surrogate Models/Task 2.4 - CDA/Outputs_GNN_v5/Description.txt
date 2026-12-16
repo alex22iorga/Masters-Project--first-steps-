@@ -1,0 +1,12 @@
+"Outputs_GNN_v5" is separated into 4 different folders:
+
+- "v5": This represents the direct upgrade of v4 which solves the leakage problems in it. No simulations were run with this as
+we knew that the dipole moments feature was hurting the model (v3 vs v4). 
+
+- "v5_no_CDA": This is an equivalent version of "v5" where the dipole moments are not included as features. 
+
+- "v5_LPA<->CDA": This is an equivalent version of "v5" where the LPA field is replaced by the CDA field. This is a direct
+idea from the results of CDA_comparison.py. Again, no simulations were run with this model because we knew the dipole moments
+feature was hurting the model (v3 vs v4). 
+
+- "v5_no_CDA_LPA<->CDA": This is an equivalent version of "v5_LPA<->CDA" where the dipole moments are not included as features. 

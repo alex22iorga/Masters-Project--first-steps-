@@ -1,0 +1,187 @@
+alpha_up = -19.96-20.09j, alpha_down = -28.68+0.7591j
+Cropped grids: up 67x67, down 67x67, samples = 1024
+t(d) phase span over [70.0, 170.0] nm: 0.95 x 2pi
+r(d) phase span over [70.0, 170.0] nm: 1.05 x 2pi
+Design check: mean pairwise level-occupancy chi-square = 111.48 (i.i.d.-random reference over the SAME 11-level marginal: mean 119.77, range [111.05, 129.04] over 200 synthetic draws)
+  -> real design sits at the 0th percentile (lower = more evenly covered pairwise, i.e. Sobol/LHS-like; ~50th = indistinguishable from i.i.d. over these 11 discrete levels).
+  VERDICT: existing design already shows pairwise stratification structure beyond i.i.d.
+Split: 819 train / 205 val
+
+=== NULL TEST: u-features -> LPA field (must be ~0%) ===
+LPA PCA components (99.5% of COMBINED up+down variance): 12
+u-feature dim: 36 (Re/Im t x9, Re/Im r x9)
+Null-test val error (linear, u -> LPA field): 7.005%  [combined]
+  up monitor (depends on t):   0.093%  (basis floor: 0.093%)
+  down monitor (depends on r): 37.496%  (basis floor: 37.496%)
+PCA truncation floor (true coeffs, combined): 7.005%
+NULL TEST PASSED (per-monitor): pipeline is consistent; LPA is linear in u-features as expected.
+
+=== NULL TEST (SCALED-PCA VARIANT): per-monitor normalization before PCA ===
+up_scale = 20.86, dn_scale = 3.919 (ratio 5.32)
+LPA PCA components (scaled, 99.5% of per-monitor-normalized variance): 14  (baseline was 12)
+Null-test val error (scaled): 0.000%  [combined]  (baseline 7.005%)
+  up monitor:   0.000%  (basis floor 0.000%)   [baseline: 0.093% / floor 0.093%]
+  down monitor: 0.000%  (basis floor 0.000%)   [baseline: 37.496% / floor 37.496%]
+  -> per-monitor scaling narrows the down-monitor basis floor by 37.50 pts. Confirms the hypothesis -- port the scaled-PCA approach into WORKING___comparison_512_ridge.py.
+
+=== AUGMENTATION CONSISTENCY CHECK (up-monitor slice only) ===
+  op 'e_t01': mean rel error = 0.54%
+  op 'e_t02': mean rel error = 0.71%
+  op 'e_t10': mean rel error = 0.71%
+  op 'e_t11': mean rel error = 0.92%
+  op 'e_t12': mean rel error = 1.04%
+  op 'e_t20': mean rel error = 0.92%
+  op 'e_t21': mean rel error = 1.10%
+  op 'e_t22': mean rel error = 1.21%
+  op 'mx_t00': mean rel error = 0.05%
+  op 'mx_t01': mean rel error = 0.54%
+  op 'mx_t02': mean rel error = 0.70%
+  op 'mx_t10': mean rel error = 0.71%
+  op 'mx_t11': mean rel error = 0.91%
+  op 'mx_t12': mean rel error = 1.03%
+  op 'mx_t20': mean rel error = 0.91%
+  op 'mx_t21': mean rel error = 1.09%
+  op 'mx_t22': mean rel error = 1.19%
+  op 'my_t00': mean rel error = 0.06%
+  op 'my_t01': mean rel error = 0.55%
+  op 'my_t02': mean rel error = 0.71%
+  op 'my_t10': mean rel error = 0.71%
+  op 'my_t11': mean rel error = 0.92%
+  op 'my_t12': mean rel error = 1.04%
+  op 'my_t20': mean rel error = 0.91%
+  op 'my_t21': mean rel error = 1.09%
+  op 'my_t22': mean rel error = 1.19%
+  op 'c2_t00': mean rel error = 0.07%
+  op 'c2_t01': mean rel error = 0.54%
+  op 'c2_t02': mean rel error = 0.70%
+  op 'c2_t10': mean rel error = 0.71%
+  op 'c2_t11': mean rel error = 0.93%
+  op 'c2_t12': mean rel error = 1.05%
+  op 'c2_t20': mean rel error = 0.91%
+  op 'c2_t21': mean rel error = 1.09%
+  op 'c2_t22': mean rel error = 1.21%
+Augmentation check passed (up-monitor slice).
+
+=== AUGMENTATION CONSISTENCY CHECK (scaled-PCA variant, up-monitor slice only) ===
+  op 'e_t01': mean rel error = 0.54%
+  op 'e_t02': mean rel error = 0.70%
+  op 'e_t10': mean rel error = 0.69%
+  op 'e_t11': mean rel error = 0.92%
+  op 'e_t12': mean rel error = 1.04%
+  op 'e_t20': mean rel error = 0.90%
+  op 'e_t21': mean rel error = 1.09%
+  op 'e_t22': mean rel error = 1.20%
+  op 'mx_t00': mean rel error = 0.00%
+  op 'mx_t01': mean rel error = 0.53%
+  op 'mx_t02': mean rel error = 0.70%
+  op 'mx_t10': mean rel error = 0.70%
+  op 'mx_t11': mean rel error = 0.91%
+  op 'mx_t12': mean rel error = 1.02%
+  op 'mx_t20': mean rel error = 0.91%
+  op 'mx_t21': mean rel error = 1.08%
+  op 'mx_t22': mean rel error = 1.19%
+  op 'my_t00': mean rel error = 0.00%
+  op 'my_t01': mean rel error = 0.54%
+  op 'my_t02': mean rel error = 0.70%
+  op 'my_t10': mean rel error = 0.69%
+  op 'my_t11': mean rel error = 0.91%
+  op 'my_t12': mean rel error = 1.03%
+  op 'my_t20': mean rel error = 0.90%
+  op 'my_t21': mean rel error = 1.09%
+  op 'my_t22': mean rel error = 1.19%
+  op 'c2_t00': mean rel error = 0.00%
+  op 'c2_t01': mean rel error = 0.53%
+  op 'c2_t02': mean rel error = 0.70%
+  op 'c2_t10': mean rel error = 0.69%
+  op 'c2_t11': mean rel error = 0.92%
+  op 'c2_t12': mean rel error = 1.04%
+  op 'c2_t20': mean rel error = 0.90%
+  op 'c2_t21': mean rel error = 1.09%
+  op 'c2_t22': mean rel error = 1.20%
+Augmentation check (scaled variant) passed (up-monitor slice).
+
+=== RESIDUAL PCA ===
+Residual PCA components (99.5%): 21
+Known-coefficient ceiling (best any surrogate can do): 5.36%
+  up monitor:   1.23%
+  down monitor: 9.35%
+  residual up_scale = 22.09, dn_scale = 15.05 (ratio 1.47)
+Residual PCA components (scaled): 21  (baseline was 21)
+Known-coefficient ceiling (scaled): 5.38%  (baseline 5.36%)
+  up monitor:   1.60%  [baseline: 1.23%]
+  down monitor: 9.30%  [baseline: 9.35%]
+  -> scaling did not meaningfully improve the down-monitor residual floor (gain +0.05 pts, up-monitor cost +0.37 pts). Unlike the LPA basis, this does not look like a scale-allocation artifact -- likely genuine down-monitor complexity. Do not port the scaled-PCA fix here.
+
+=== RESIDUAL PCA CEILING UNDER AUGMENTATION (per-op, diagnostic) ===
+  op 'e_t01': residual-basis ceiling on flipped train copies = 5.15%  (unaugmented val ceiling: 5.36%)
+  op 'e_t02': residual-basis ceiling on flipped train copies = 5.18%  (unaugmented val ceiling: 5.36%)
+  op 'e_t10': residual-basis ceiling on flipped train copies = 5.26%  (unaugmented val ceiling: 5.36%)
+  op 'e_t11': residual-basis ceiling on flipped train copies = 5.43%  (unaugmented val ceiling: 5.36%)
+  op 'e_t12': residual-basis ceiling on flipped train copies = 5.46%  (unaugmented val ceiling: 5.36%)
+  op 'e_t20': residual-basis ceiling on flipped train copies = 5.44%  (unaugmented val ceiling: 5.36%)
+  op 'e_t21': residual-basis ceiling on flipped train copies = 5.61%  (unaugmented val ceiling: 5.36%)
+  op 'e_t22': residual-basis ceiling on flipped train copies = 5.65%  (unaugmented val ceiling: 5.36%)
+  op 'mx_t00': residual-basis ceiling on flipped train copies = 5.10%  (unaugmented val ceiling: 5.36%)
+  op 'mx_t01': residual-basis ceiling on flipped train copies = 5.05%  (unaugmented val ceiling: 5.36%)
+  op 'mx_t02': residual-basis ceiling on flipped train copies = 5.31%  (unaugmented val ceiling: 5.36%)
+  op 'mx_t10': residual-basis ceiling on flipped train copies = 5.31%  (unaugmented val ceiling: 5.36%)
+  op 'mx_t11': residual-basis ceiling on flipped train copies = 5.36%  (unaugmented val ceiling: 5.36%)
+  op 'mx_t12': residual-basis ceiling on flipped train copies = 5.55%  (unaugmented val ceiling: 5.36%)
+  op 'mx_t20': residual-basis ceiling on flipped train copies = 5.51%  (unaugmented val ceiling: 5.36%)
+  op 'mx_t21': residual-basis ceiling on flipped train copies = 5.55%  (unaugmented val ceiling: 5.36%)
+  op 'mx_t22': residual-basis ceiling on flipped train copies = 5.69%  (unaugmented val ceiling: 5.36%)
+  op 'my_t00': residual-basis ceiling on flipped train copies = 4.86%  (unaugmented val ceiling: 5.36%)
+  op 'my_t01': residual-basis ceiling on flipped train copies = 5.13%  (unaugmented val ceiling: 5.36%)
+  op 'my_t02': residual-basis ceiling on flipped train copies = 5.17%  (unaugmented val ceiling: 5.36%)
+  op 'my_t10': residual-basis ceiling on flipped train copies = 5.23%  (unaugmented val ceiling: 5.36%)
+  op 'my_t11': residual-basis ceiling on flipped train copies = 5.47%  (unaugmented val ceiling: 5.36%)
+  op 'my_t12': residual-basis ceiling on flipped train copies = 5.51%  (unaugmented val ceiling: 5.36%)
+  op 'my_t20': residual-basis ceiling on flipped train copies = 5.42%  (unaugmented val ceiling: 5.36%)
+  op 'my_t21': residual-basis ceiling on flipped train copies = 5.58%  (unaugmented val ceiling: 5.36%)
+  op 'my_t22': residual-basis ceiling on flipped train copies = 5.61%  (unaugmented val ceiling: 5.36%)
+  op 'c2_t00': residual-basis ceiling on flipped train copies = 5.09%  (unaugmented val ceiling: 5.36%)
+  op 'c2_t01': residual-basis ceiling on flipped train copies = 5.08%  (unaugmented val ceiling: 5.36%)
+  op 'c2_t02': residual-basis ceiling on flipped train copies = 5.32%  (unaugmented val ceiling: 5.36%)
+  op 'c2_t10': residual-basis ceiling on flipped train copies = 5.36%  (unaugmented val ceiling: 5.36%)
+  op 'c2_t11': residual-basis ceiling on flipped train copies = 5.34%  (unaugmented val ceiling: 5.36%)
+  op 'c2_t12': residual-basis ceiling on flipped train copies = 5.54%  (unaugmented val ceiling: 5.36%)
+  op 'c2_t20': residual-basis ceiling on flipped train copies = 5.47%  (unaugmented val ceiling: 5.36%)
+  op 'c2_t21': residual-basis ceiling on flipped train copies = 5.54%  (unaugmented val ceiling: 5.36%)
+  op 'c2_t22': residual-basis ceiling on flipped train copies = 5.68%  (unaugmented val ceiling: 5.36%)
+
+=== RESIDUAL PCA, UP-ONLY AND DOWN-ONLY BASES (diagnostic) ===
+  up-only PCA components (99.5%): 9  ceiling: 1.31%
+  down-only PCA components (99.5%): 13  ceiling: 0.92%
+  combined [up|down] basis: 21 components, ceiling 5.36%  (up-only: 9 @ 1.31%, down-only: 13 @ 0.92%, separate total 22)
+  -> combined basis uses FEWER components (21) than separate bases would need (22 total) -- up/down share structure worth keeping combined.
+Augmented training set: 819 -> 29484 samples (x36)
+
+[shape check] d_train_nm: (29484, 9) Uu_train_raw: (29484, 36) Xu_train: (29484, 36) Xu_val: (205, 36)
+fraction of samples with >=1 extreme pillar: 0.847
+mean extreme pillars per sample: 1.65
+
+=== INJECTIVITY CHECK: t(d), r(d) separation across allowed diameters ===
+5 closest diameter pairs (dist, d_i, d_j):
+    0.3045     70 nm  &    80 nm
+    0.3711     70 nm  &   170 nm
+    0.3799     80 nm  &    90 nm
+    0.4880     90 nm  &   100 nm
+    0.6143    100 nm  &   110 nm
+Smallest distance overall:        0.3045  (70&80 nm)
+Smallest among ADJACENT diameters: 0.3045
+If the overall smallest pair isn't also an adjacent pair, or is much smaller than the adjacent minimum, two non-adjacent diameters are landing close together in (t,r) -- real ambiguity in the features.
+
+=== COUPLING/ASYMMETRY CHECK (diagnostic) ===
+  combined: Pearson r = -0.085   Spearman rho = -0.070  (p = 4.44e-02)
+        up: Pearson r = -0.198   Spearman rho = -0.184  (p = 1.05e-07)
+      down: Pearson r = +0.344   Spearman rho = +0.344  (p = 3.63e-24)
+
+=== COUPLING/ASYMMETRY CHECK, RELATIVE RESIDUAL VARIANT (diagnostic) ===
+  asymmetry vs ||LPA field|| (up): Pearson r = -0.223  (negative => more asymmetric samples are dimmer here, which alone would explain a raw-residual sign flip)
+  asymmetry vs ||LPA field|| (down): Pearson r = +0.232  (negative => more asymmetric samples are dimmer here, which alone would explain a raw-residual sign flip)
+     up (relative): Pearson r = +0.035   Spearman rho = +0.007  (p = 8.31e-01)
+   down (relative): Pearson r = +0.185   Spearman rho = +0.197  (p = 1.23e-08)
+
+=== COUPLING/ASYMMETRY CHECK, RESONANT PROXY (diagnostic) ===
+     up (relative): Pearson r = +0.660   Spearman rho = +0.674  (p = 1.84e-109)
+   down (relative): Pearson r = +0.046   Spearman rho = -0.000  (p = 9.99e-01)

@@ -1,0 +1,130 @@
+This code is based on compare_v5_GNN.py!
+
+The one real change is the reference field: the residual the GNN learns
+is now Tidy3D - alpha_up * CDA field instead of Tidy3D - alpha_up * LPA
+field. Two checks relied on the LPA field being linear in the
+isolated-pillar u-features, which the CDA field is not. They were
+adapted, and one new check was added to cover what they can no longer
+verify. Everything else (data loading, LPA/CDA sample matching, split,
+alpha_up fit on train_idx, cropping, 36-op augmentation, the CDA dipole
+equivariance check, the inner split and residual PCA on
+inner_train_idx, the 7 node features including p, the 4 edge hints,
+graph, layer sizes, training settings) is compare_v5_GNN.py's.
+
+Changes in compare_v5_LPA<->CDA_GNN.py compared to compare_v5_GNN.py, in
+order of importance:
+
+--> REFERENCE FIELD: CDA INSTEAD OF LPA. LPA_FILENAME now points at
+     CDA_3x3_predicted_fields.npz (made by CDA_field.py) instead of
+     LPA_3x3_predicted_fields.npz. The CDA file has the same keys this
+     script reads (diameters_nm, field_up, x_nm, y_nm), so loading,
+     matching, regridding, the alpha_up fit and cropping run as before.
+     Variable names, comments and log lines that say "LPA"
+     (lpa_field_up, match_lpa_sample(), "Regridding ... LPA samples",
+     ...) were left as they are, so in this script they all refer to the
+     CDA field.
+
+         before: residual = Tidy3D - alpha_up * LPA field
+         now:    residual = Tidy3D - alpha_up * CDA field
+
+     What the CDA field is: E_x = sum_i p_i K_i(x, y). p_i is pillar i's
+     coupled dipole moment from CDA_physics.py's solve_dipoles_batch(),
+     and K_i is a fixed kernel that propagates it to the up monitor.
+     The samples and the 384 x 384 grid are the same as in the LPA file.
+     LPA treats every pillar on its own, while CDA includes the coupling
+     between them. The CDA field is in arbitrary units, which alpha_up
+     absorbs (same fit, still on train_idx only).
+     What changes downstream: everything built from the residual, i.e.
+     the residual PCA (basis, n_modes, ceiling), the GNN targets and the
+     final errors. The GNN now learns what CDA misses instead of what
+     LPA misses.
+     The node features are unchanged, p included. CDA_field.py builds
+     its field with the same solve_dipoles_batch() defaults and the same
+     t(d) (t_of_d_cache.npz, cubic interpolation), so p here is the same
+     set of dipoles the reference field is made from.
+
+--> THE NULL TEST IS NOW AN INFORMATIVE LINEARITY CHECK. The code is the
+     same (PCA of the reference field on train_idx, linear fit from the
+     u-features, error on val_idx, same NULL_OK condition). Only the
+     wording of the log changes:
+
+         before: "NULL TEST ... (must be ~0%)". A large error means a
+                 pipeline bug (units, ordering, alpha scaling).
+         now:    "LINEARITY CHECK ... (informative, not pass/fail)". A
+                 large error is EXPECTED: it measures how much of the
+                 CDA field t and r alone cannot explain linearly. A small
+                 error is flagged as unexpected.
+
+     Why: the LPA field is built from t pillar by pillar, so it is
+     linear in the u-features by construction, and any error meant a
+     bug. The CDA field is linear in p, but p comes out of the coupled
+     9 x 9 solve and is not linear in t, so a large error is what the
+     coupling looks like. Neither outcome stops the run, as before.
+     Variable names (null_err, NULL_OK, W_null, lpa_*) are unchanged.
+     Renamed log lines: "LPA PCA components" -> "CDA-field PCA
+     components", "Null-test val error (linear, u -> LPA field)" ->
+     "Linear-fit val error (u -> CDA field)".
+
+--> THE AUGMENTATION CONSISTENCY CHECK IS NOW MEASURED AGAINST THE
+     LINEARITY BASELINE. The check still predicts each op's flipped field
+     through the linear fit above. For LPA that fit was nearly exact, so
+     any error came from the op. For CDA, every op's error already sits
+     near the linear-fit error, whether the op is right or not, so an
+     absolute 5% tolerance would always fail. Now:
+
+         before: worst = max over ops of  err                 fail if > 5%
+         now:    worst = max over ops of (err - baseline_err) fail if > 5 pp
+                 baseline_err = null_err.mean()  (the linearity check's
+                 val error)
+
+       - The baseline comes from val samples with their original
+         diameters. The per-op errors still come from train_idx[:8] with
+         permuted diameters.
+       - Each op's log line now also prints the baseline.
+       - A failure still sets USE_AUGMENTATION = False.
+       - The failure message no longer suggests flipping
+         PILLAR_ORDER_TRANSPOSED, since the new check below covers that.
+         It points to a composition-order bug in diam_perm / field_op
+         instead. It says the flag "is separately verified against true
+         geometry above", but that check is in section 9, which runs
+         after this one.
+
+--> NEW PILLAR-POSITION GROUND-TRUTH CHECK (section 9, right after
+     node_pos_nm is built). It takes over the PILLAR_ORDER_TRANSPOSED
+     part of the augmentation check, which can no longer tell a wrong
+     mapping apart from the CDA field's nonlinearity. It reads the 9
+     pillar centres from Tidy3D's own structures (structures[1:10] of
+     the last loaded hdf5, the same order the diameters are read in) and
+     compares them with node_pos_nm, which comes from _pos() and
+     PITCH_NM:
+
+         _pos_err = max |Tidy3D centre - node_pos_nm|  (all pillars, x and y, nm)
+         _pos_err > 1 nm  ->  RuntimeError ("flip PILLAR_ORDER_TRANSPOSED
+                              and rerun")
+
+       - A mismatch would put every sample's node positions and edge
+         geometry in the wrong place, so it stops the run instead of
+         switching something off.
+       - The pillar centres are the same in every sample (only the
+         diameters change), so one hdf5 file is enough.
+       - It checks this file's PILLAR_ORDER_TRANSPOSED only.
+         CDA_physics.py has its own copy of the flag, which is not
+         checked here.
+
+--> MINOR:
+       - OUT_DIR is now {N_SAMPLES}_Outputs_Compare_v5_LPA<->CDA_GNN.
+       - The comment above _EDGE_SRC/_EDGE_DST ("All-pairs directed
+         edges ...") was removed. The new check sits in its place.
+       - New comments explain the CDA file swap (above LPA_FILENAME),
+         the baseline (section 7) and the new check (section 9).
+
+Inputs expected in the working directory (same as compare_v5_GNN.py,
+except for the field file):
+    batch_sweep_3x3matrix.zip / batch_sweep_cache_3x3_matrix/
+    CDA_3x3_predicted_fields.npz  (the one made with CDA_field.py;
+                                   replaces LPA_3x3_predicted_fields.npz)
+    LPA_Gaussian.py  (for build_isolated_pillar_solver)
+    CDA_physics.py  (for solve_dipoles_batch)
+    t_of_d_cache.npz  -- optional; (re)written if missing/stale.
+
+Outputs: summary.txt in ./{N_SAMPLES}_Outputs_Compare_v5_LPA<->CDA_GNN/

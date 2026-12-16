@@ -1,0 +1,54 @@
+This folder deals with the idea of a gradient-based model. Instead of training a surrogate
+that predicts the field from the 9 pillar diameters (as in Tasks 2.1/2.3), the LPA itself
+is used as a differentiable forward model, and the diameters are recovered from a Tidy3D
+field by optimisation, using exact gradients from JAX (not finite differences). There is
+no PCA, no regression and no fitted surrogate in the inversion -- only the LPA physics and
+a least-squares field-matching loss.
+
+The motivation came from Task 1: on its 250 samples, the regressors tried there
+(Linear/RBF/MLP) all stayed at 87-99% field error.
+
+It uses the Task 1 data and LPA, not the Sobol data or the later LPA rewrites (RAM fix,
+Gaussian smoothing) from Tasks 2.1/2.3:
+--> Tidy3D: the 250-sample LHS sweep from Task 1 ("Random 3x3 Pillars - Surface/Tidy3D.py",
+    9 diameters in 70-170 nm, seed 42).
+--> LPA: the basic stair-step LPA from the start (Task 1's LPA.py), with two solver
+    settings changed: approx_terms 150 -> 350 and FMM formulation JONES_DIRECT -> FFT.
+
+
+What Gradient_Compare.py does:
+1. Loads the Tidy3D sweep, reads the 9 diameters and the complex Ex field at the up and
+   down monitors, and removes the source-to-interface phase.
+2. Pairs each Tidy3D sample with the LPA field for the same diameters, regrids it onto the
+   Tidy3D grid, and fits one global complex scale factor alpha per monitor
+   (alpha*LPA ~ Tidy3D).
+3. Sanity check: compares the Tidy3D phase with the scaled LPA phase for samples 0, 3 and
+   5, first on the full monitor window, then after cropping the Tidy3D field to the
+   slightly smaller LPA window (67x67 points per monitor).
+4. Splits the 250 samples 200/50 into train/validation. The training set is only used to
+   normalise the final field error, the same way as in Task 1.
+5. Gradient-based inversion: the loss is sum|alpha*LPA(d) - Tidy3D|^2 over both monitors,
+   on the LPA's own grid (the Tidy3D target is regridded onto it once beforehand, because
+   the scipy interpolation is not JAX-differentiable). The gradient is checked at the true
+   diameters first (it must be finite and non-zero), then L-BFGS-B runs with 70-170 nm
+   bounds and 3 random starts (up to 200 iterations each). This is only a smoke test on
+   ONE validation sample.
+6. Reports the recovered vs true diameters, the loss at both, the field error on the same
+   scale as Task 1's Linear/RBF/MLP table, and the time per loss+gradient evaluation.
+
+
+Inputs expected in the working directory:
+    - batch_sweep_3x3matrix.zip / batch_sweep_cache_3x3_matrix/
+    - LPA_3x3_predicted_fields.npz
+    - LPA.py (the version described above)
+
+Outputs: PNG figures + summary.txt in ./Gradient_Compare_outputs/
+    - fig1 / fig2: Tidy3D phase maps (up / down monitor) for samples 0, 3, 5
+    - fig3: Tidy3D vs scaled LPA phase and their difference, full window
+    - fig4: same as fig3, after cropping to the LPA window
+    - summary.txt: full log of the run
+
+
+The algorithm was not further refined/worked on. The code takes significantly more time to run 
+without creating a much better result than XGBoost. I tried running it on 
+larger amounts of data and it crashed several times. Because of this, the idea was abandoned. 

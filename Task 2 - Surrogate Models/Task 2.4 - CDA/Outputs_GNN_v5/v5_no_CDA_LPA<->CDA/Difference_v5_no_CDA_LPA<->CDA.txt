@@ -1,0 +1,84 @@
+This code is based on compare_v5_LPA<->CDA_GNN.py!
+
+The one real change is that the CDA coupled-dipole moment p is no longer
+a node feature. Each pillar is described only by its diameter and its
+isolated-pillar t and r, so no inter-pillar coupling enters as a
+per-node input. Coupling is left to message passing and the per-edge
+hints, as before. The CDA dipole equivariance check, which only tested
+p, is removed with it. Everything else (data loading, LPA/CDA sample
+matching, split, alpha_up fit on train_idx, the linearity check, 36-op
+augmentation and its baseline-relative consistency check, the
+pillar-position ground-truth check, inner split, residual PCA on
+inner_train_idx, the 4 edge hints, graph, layer sizes, training
+settings) is compare_v5_LPA<->CDA_GNN.py's, apart from comments. The
+reference field is still the CDA field.
+
+In other words, this is compare_v5_no_CDA_GNN.py with the LPA field
+swapped for the CDA field. Apart from comments, the code differences
+between those two scripts are exactly the ones listed in
+Difference_v5_LPA<->CDA.txt.
+
+Changes in compare_v5_no_CDA_LPA<->CDA_GNN.py compared to
+compare_v5_LPA<->CDA_GNN.py, in order of importance:
+
+--> CDA DIPOLE MOMENT REMOVED FROM THE NODE FEATURES (7 -> 5 per node).
+     node_features_raw() no longer calls solve_dipoles_batch():
+
+         before: [d, Re t, Im t, Re r, Im r, Re p, Im p]    NF_DIM = 7
+         now:    [d, Re t, Im t, Re r, Im r]                NF_DIM = 5
+
+     What this changes:
+       - Every per-node input now describes its pillar on its own (t and
+         r come from the isolated single-pillar solve). Coupling between
+         pillars reaches the network only through the 3 rounds of
+         message passing and the 4 per-edge hints, which are unchanged.
+       - In compare_v5_LPA<->CDA_GNN.py, p was the same set of dipoles
+         the CDA reference field is built from (E_x = sum_i p_i K_i).
+         The network no longer gets those dipoles as inputs. The CDA
+         field only enters through the residual the network is trained
+         to predict (Tidy3D - alpha_up * CDA field).
+       - Standardization: _NF_MEAN / _NF_STD now hold 5 means and 5
+         stds, still pooled over all 9 nodes and all augmented
+         inner-train rows.
+       - Only the node encoder's first layer shrinks: 5 inputs instead
+         of 7. Parameters: 44,818 -> 44,754 (2 inputs x 32 hidden units
+         = -64), with n_modes = 9 as in every run of this script (64 to
+         8192 samples). Edge MLP, edge hints, message passing and head
+         are unchanged.
+       - Cost: no batched 9x9 solve in node_features() any more. In
+         compare_v5_LPA<->CDA_GNN.py that solve ran for every
+         inner-train row (202,212 at 8192, twice), plus inner dev and
+         val, with the lattice sums for G rebuilt on every call.
+       - No CDA code runs in this script. The import of
+         solve_dipoles_batch from CDA_physics.py is gone, and
+         CDA_physics.py is no longer an input. The CDA physics only
+         enters through the precomputed CDA_3x3_predicted_fields.npz.
+
+     One forward pass, compared with compare_v5_LPA<->CDA_GNN.py:
+
+       9 diameters
+       -> node features (9 x 5)        [d, t, r as Re/Im]           CHANGED (was 9 x 7)
+       -> edge hints (72 x 4)          [gap, product, t-al, r-al]   same
+       -> node encoder                 32 numbers per pillar        input 7 -> 5
+       -> 3 rounds of message passing  edge MLP input 73            same
+       -> concatenate in pillar order  9 x 32 = 288 numbers         same
+       -> head MLP                     9 complex PCA coefficients   same
+
+--> CDA DIPOLE EQUIVARIANCE CHECK REMOVED. It tested only p (solve on
+     permuted diameters vs. one solve relabeled), so with p gone there
+     is nothing left for it to test. The whole block was deleted from
+     section 7, including the RuntimeError compare_v5_LPA<->CDA_GNN.py
+     raised on failure, so summary.txt no longer has the
+     "=== CDA DIPOLE EQUIVARIANCE CHECK ===" section. The checks around
+     it are unchanged: the baseline-relative augmentation consistency
+     check just before it, and the pillar-position ground-truth check
+     in section 9 (see Difference_v5_LPA<->CDA.txt for both).
+
+Inputs expected in the working directory (same as
+compare_v5_LPA<->CDA_GNN.py, minus CDA_physics.py):
+    batch_sweep_3x3matrix.zip / batch_sweep_cache_3x3_matrix/
+    CDA_3x3_predicted_fields.npz  (the one made with CDA_field.py)
+    LPA_Gaussian.py  (for build_isolated_pillar_solver)
+    t_of_d_cache.npz  -- optional; (re)written if missing/stale.
+
+Outputs: summary.txt in ./{N_SAMPLES}_Outputs_Compare_v5_no_CDA_LPA<->CDA_GNN/

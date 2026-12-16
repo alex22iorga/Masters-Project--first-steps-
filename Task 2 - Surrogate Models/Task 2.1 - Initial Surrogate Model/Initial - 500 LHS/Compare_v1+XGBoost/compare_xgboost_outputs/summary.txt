@@ -1,0 +1,30 @@
+Processing Tidy3D data...
+Global reference scale fit: up alpha=-18.21-21.66j (|.|=28.29, angle=-2.2698 rad), down alpha=-26.7-2.961j (|.|=26.86, angle=-3.0311 rad)
+Sample 0 [Up]: mean phase diff = 0.6977 rad, std = 0.4745 rad
+Sample 0 [Down]: mean phase diff = 1.6551 rad, std = 0.3713 rad
+Sample 3 [Up]: mean phase diff = 0.5408 rad, std = 1.0018 rad
+Sample 3 [Down]: mean phase diff = -0.1970 rad, std = 1.4685 rad
+Sample 5 [Up]: mean phase diff = 0.9667 rad, std = 0.7411 rad
+Sample 5 [Down]: mean phase diff = 1.1904 rad, std = 1.3441 rad
+Cropped fields to LPA bounds: up (67, 67), down (67, 67)
+Sample 0 [Up] (cropped): mean phase diff = 0.7984 rad, std = 0.2463 rad
+Sample 0 [Down] (cropped): mean phase diff = 1.7348 rad, std = 0.1813 rad
+Sample 3 [Up] (cropped): mean phase diff = 0.6359 rad, std = 0.8211 rad
+Sample 3 [Down] (cropped): mean phase diff = -0.2392 rad, std = 1.4454 rad
+Sample 5 [Up] (cropped): mean phase diff = 1.0362 rad, std = 0.6985 rad
+Sample 5 [Down] (cropped): mean phase diff = 1.2521 rad, std = 1.3262 rad
+Field matrix shape: (500, 8978) (n_diam, n_features)
+Split: 400 training samples, 100 validation samples (of 500 total)
+True Physical Dimensions Found: 21 PCA components explain 100% of data
+Proportion of Variance Explained by First 21 Components: 0.9970
+Rank of Centered Field Matrix: 399
+Ratio of Relevant Components to Rank of Matrix: 0.0526
+  Mean relative reconstruction error: 0.0496
+ARD RBF CV best: l=[2.004 2.009 2.069 2.106 1.916 2.02  1.993 1.876 2.135], lambda=0.7874, mean CV rel error=0.8418
+MLP CV best params: {'alpha': np.float64(1e-05), 'learning_rate_init': 0.1}
+XGBoost CV best params: {'estimator__learning_rate': 0.1, 'estimator__max_depth': 3, 'estimator__reg_alpha': np.float64(0.001)}
+     Model    Error %
+    Linear     89.26%
+       RBF     82.43%
+       MLP     84.13%
+   XGBoost     67.69%
